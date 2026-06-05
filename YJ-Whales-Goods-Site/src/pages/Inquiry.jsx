@@ -1,0 +1,673 @@
+import React, { useState, useEffect } from 'react';
+import { supabase } from '../supabase';
+
+const ITEMS_PER_PAGE = 10;
+
+const statusContainerStyle = {
+  display: 'inline-block',
+};
+
+function Inquiry({ user, showAlert }) {
+  const [guestInfo, setGuestInfo] = useState({ name: '', phone: '' });
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+
+  useEffect(() => {
+    if (user) {
+      fetchMemberOrders();
+    } else {
+      setLoading(false);
+    }
+  }, [user]);
+
+  const fetchMemberOrders = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('user_email', user.email)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setOrders(data || []);
+    } catch (error) {
+      console.error("Error fetching member orders:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGuestInquiry = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setHasSearched(true);
+    setCurrentPage(1);
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('buyer_name', guestInfo.name.trim())
+        .eq('phone', guestInfo.phone.trim())
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setOrders(data || []);
+    } catch (error) {
+      console.error("Error fetching guest orders:", error);
+      showAlert('주문 내역을 가져오는데 실패했습니다.', '오류');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleOrder = (orderId) => {
+    setExpandedOrderId(expandedOrderId === orderId ? null : orderId);
+  };
+
+  const getSimplifiedSummary = (order) => {
+    let items = order.order_items;
+    if (typeof items === 'string') {
+      try { items = JSON.parse(items); } catch (e) { items = null; }
+    }
+
+    if (Array.isArray(items) && items.length > 0) {
+      const firstItem = items[0].name;
+      if (items.length === 1) return firstItem;
+      return `${firstItem} 외 ${items.length - 1}건`;
+    }
+    
+    const summary = order.items_summary || '';
+    const parts = summary.split(',').filter(p => p.trim() !== '');
+    if (parts.length === 0) return '상품 정보 없음';
+    const firstPartMatch = parts[0].match(/^(.*?)\(\d+\)$/) || [null, parts[0]];
+    const firstItemName = firstPartMatch[1].trim();
+    if (parts.length > 1) return `${firstItemName} 외 ${parts.length - 1}건`;
+    return firstItemName;
+  };
+
+  const renderDetailItems = (order) => {
+    let items = order.order_items;
+    if (typeof items === 'string') {
+      try { items = JSON.parse(items); } catch (e) { items = null; }
+    }
+
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map((item, idx) => (
+        <div key={idx} style={expandedItemRowStyle}>
+          <div style={expandedItemThumbWrapperStyle}>
+            {item.img ? (
+              <img src={item.img} alt={item.name} style={expandedItemThumbStyle} />
+            ) : (
+              <div style={{ ...expandedItemThumbStyle, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', color: '#94A3B8' }}>No Image</div>
+            )}
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={expandedItemNameStyle}>{item.name}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '4px' }}>
+              <div style={{ fontSize: '12px', color: '#64748B' }}>
+                {item.price ? (
+                  <>
+                    <span style={{ fontWeight: '600' }}>{item.price.toLocaleString()}원</span>
+                    <span style={{ margin: '0 5px' }}>x</span>
+                    <span style={{ fontWeight: '600' }}>{item.quantity}개</span>
+                  </>
+                ) : (
+                  <span>수량: {item.quantity}개</span>
+                )}
+              </div>
+              {item.price && (
+                <div style={{ fontSize: '14px', fontWeight: '800', color: '#0A2540' }}>
+                  {(item.price * item.quantity).toLocaleString()}원
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ));
+    }
+
+    const summary = order.items_summary || '';
+    const parts = summary.split(',').filter(p => p.trim() !== '');
+    return parts.map((part, idx) => {
+      const match = part.match(/^(.*?)\((\d+)\)$/) || [null, part, '1'];
+      const name = match[1].trim();
+      const qty = match[2];
+      return (
+        <div key={idx} style={expandedItemRowStyle}>
+          <div style={expandedItemThumbWrapperStyle}>
+            <div style={{ ...expandedItemThumbStyle, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', color: '#94A3B8' }}>No Image</div>
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={expandedItemNameStyle}>{name}</div>
+            <div style={expandedItemQtyStyle}>수량: {qty}개</div>
+          </div>
+        </div>
+      );
+    });
+  };
+
+  const paginatedOrders = orders.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  const totalPages = Math.ceil(orders.length / ITEMS_PER_PAGE);
+
+  const renderOrderTable = () => {
+    if (loading) return <p style={{ textAlign: 'center', padding: '40px' }}>내역을 불러오는 중...</p>;
+    if (orders.length === 0) {
+      return (
+        <div style={{ textAlign: 'center', padding: '60px', color: '#64748B', background: '#F8FAFC', borderRadius: '16px' }}>
+          <p style={{ fontSize: '16px', fontWeight: '600' }}>조회된 주문 내역이 없습니다.</p>
+          <p style={{ fontSize: '14px', marginTop: '5px' }}>입력하신 정보가 정확한지 확인해 주세요.</p>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          <table style={tableStyle}>
+            <thead>
+              <tr style={tableHeaderStyle}>
+                <th style={{ ...thStyle, width: '160px' }}>주문번호</th>
+                <th style={thStyle}>상품 정보</th>
+                <th style={{ ...thStyle, width: '100px' }}>상태</th>
+                <th style={{ ...thStyle, width: '120px' }}>결제금액</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedOrders.map(order => (
+                <React.Fragment key={order.id}>
+                  <tr 
+                    style={{ 
+                      ...tableRowStyle, 
+                      cursor: 'pointer', 
+                      backgroundColor: expandedOrderId === order.id ? '#F8FAFC' : 'transparent',
+                      WebkitTapHighlightColor: 'transparent'
+                    }} 
+                    onClick={() => toggleOrder(order.id)}
+                  >
+                    <td style={{ ...orderIdStyle, textAlign: 'center', fontSize: '12px' }}>{order.order_no}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '600', fontSize: '14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
+                        {getSimplifiedSummary(order)}
+                        <span style={{ fontSize: '10px', color: '#94A3B8' }}>{expandedOrderId === order.id ? '▲' : '▼'}</span>
+                      </div>
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center' }}>
+                      <span style={statusBadgeStyle(order.status)}>
+                        {order.status === 'pending' ? '입금 확인중' : order.status === 'completed' ? '주문 완료' : '주문 취소'}
+                      </span>
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '800', color: '#0A2540', fontSize: '14px' }}>
+                      {order.total_amount.toLocaleString()}원
+                    </td>
+                  </tr>
+                  {expandedOrderId === order.id && (
+                    <tr>
+                      <td colSpan="4" style={{ padding: '0 10px 20px 10px', borderBottom: '1px solid #F1F5F9', backgroundColor: '#F8FAFC' }}>
+                        <div style={expandedContainerStyle}>
+                          <div style={expandedHeaderStyle}>
+                            <h5 style={expandedTitleStyle}>상세 주문 정보</h5>
+                            <span style={{ fontSize: '12px', color: '#94A3B8' }}>주문일: {new Date(order.created_at).toLocaleDateString()}</span>
+                          </div>
+
+                          <div style={expandedItemListStyle}>
+                            {renderDetailItems(order)}
+                          </div>
+
+                          <div style={totalSummaryStyle}>
+                            <div style={totalRowStyle}>
+                              <span>총 주문 금액</span>
+                              <span style={totalPriceStyle}>{order.total_amount.toLocaleString()}원</span>
+                            </div>
+                          </div>
+                          
+                          <div style={statusInfoBoxStyle(order.status)}>
+                            {order.status === 'pending' && (
+                              <>
+                                <div style={statusInfoTitleStyle}>입금 안내</div>
+                                <div style={statusInfoContentStyle}>
+                                  <strong>우리은행 1002-xxx-xxxxxx</strong><br/>
+                                  <span>예금주: 홍길동 (양주 웨일즈)</span><br/>
+                                  <span style={{ fontSize: '12px', color: '#92400E', marginTop: '5px', display: 'block' }}>
+                                    * 주문자명 또는 입금자명으로 정확히 입금해주세요.
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                            {order.status === 'completed' && (
+                              <>
+                                <div style={statusInfoTitleStyle}>결제 완료</div>
+                                <div style={statusInfoContentStyle}>
+                                  결제가 정상적으로 확인되었습니다.<br/>
+                                  멋진 상품으로 곧 찾아뵙겠습니다! 감사합니다.
+                                </div>
+                              </>
+                            )}
+                            {order.status === 'cancelled' && (
+                              <>
+                                <div style={statusInfoTitleStyle}>주문 취소 안내</div>
+                                <div style={statusInfoContentStyle}>
+                                  본 주문은 취소되었습니다.<br/>
+                                  <strong>사유:</strong> {order.cancel_reason || '관리자 문의 요망'}
+                                </div>
+                              </>
+                            )}
+                          </div>
+
+                          {order.memo && (
+                            <div style={expandedMemoStyle}>
+                              <strong>📝 메모:</strong> {order.memo}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        
+        {totalPages > 1 && (
+          <div style={paginationStyle}>
+            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} style={pageBtnStyle}>이전</button>
+            <span style={pageInfoStyle}>{currentPage} / {totalPages}</span>
+            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} style={pageBtnStyle}>다음</button>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <div style={containerStyle}>
+      <h2 style={titleStyle}>주문 조회</h2>
+
+      {user ? (
+        <div style={memberSectionStyle}>
+          <div style={welcomeBoxStyle}>
+            <img 
+              src={user.user_metadata?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"} 
+              alt="Avatar" 
+              style={userAvatarStyle} 
+            />
+            <div>
+              <h3 style={welcomeTitleStyle}>반갑습니다, {user.user_metadata?.full_name || "회원"}님!</h3>
+              <p style={welcomeDescStyle}>디스코드 계정과 연동된 실시간 주문 내역입니다.</p>
+            </div>
+          </div>
+          
+          <h4 style={listTitleStyle}>최근 주문 내역</h4>
+          {renderOrderTable()}
+        </div>
+      ) : (
+        <div style={guestSectionStyle}>
+          <div style={guestFormBoxStyle}>
+            <h3 style={guestTitleStyle}>비회원 주문 조회</h3>
+            <p style={guestDescStyle}>주문 시 입력하신 이름과 연락처를 통해 주문 내역을 조회할 수 있습니다.</p>
+            
+            <form onSubmit={handleGuestInquiry} style={formStyle}>
+              <div style={inputGroupStyle}>
+                <label style={labelStyle}>주문자 이름</label>
+                <input 
+                  type="text" 
+                  value={guestInfo.name} 
+                  onChange={(e) => setGuestInfo({...guestInfo, name: e.target.value})} 
+                  placeholder="실명을 입력하세요"
+                  required
+                  style={inputStyle}
+                />
+              </div>
+              <div style={inputGroupStyle}>
+                <label style={labelStyle}>연락처</label>
+                <input 
+                  type="text" 
+                  value={guestInfo.phone} 
+                  onChange={(e) => setGuestInfo({...guestInfo, phone: e.target.value})} 
+                  placeholder="010-0000-0000"
+                  required
+                  style={inputStyle}
+                />
+              </div>
+              <button type="submit" style={inquiryBtnStyle}>조회하기</button>
+            </form>
+          </div>
+
+          {hasSearched && (
+            <div style={{ marginTop: '50px', width: '100%' }}>
+              <h4 style={listTitleStyle}>조회 결과</h4>
+              {renderOrderTable()}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const containerStyle = {
+  maxWidth: '1000px',
+  margin: '40px auto',
+  padding: '0 20px',
+};
+
+const titleStyle = {
+  fontSize: '28px',
+  fontWeight: '900',
+  color: '#0A2540',
+  marginBottom: '40px',
+};
+
+const memberSectionStyle = {
+  background: '#fff',
+  padding: '40px',
+  borderRadius: '20px',
+  boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
+};
+
+const welcomeBoxStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '20px',
+  background: '#F1F5F9',
+  padding: '30px',
+  borderRadius: '16px',
+  marginBottom: '40px',
+};
+
+const userAvatarStyle = {
+  width: '60px',
+  height: '60px',
+  borderRadius: '50%',
+  border: '3px solid #5865F2',
+};
+
+const welcomeTitleStyle = {
+  margin: 0,
+  fontSize: '20px',
+  color: '#0A2540',
+};
+
+const welcomeDescStyle = {
+  margin: '5px 0 0 0',
+  color: '#64748B',
+  fontSize: '14px',
+};
+
+const listTitleStyle = {
+  fontSize: '18px',
+  fontWeight: '800',
+  marginBottom: '20px',
+  color: '#1E293B',
+};
+
+const tableStyle = {
+  width: '100%',
+  borderCollapse: 'collapse',
+};
+
+const tableHeaderStyle = {
+  textAlign: 'center',
+  borderBottom: '2px solid #E2E8F0',
+  color: '#64748B',
+  fontSize: '14px',
+};
+
+const thStyle = {
+  padding: '15px 10px',
+  fontWeight: '800',
+};
+
+const tdStyle = {
+  padding: '15px 10px',
+  color: '#334155',
+};
+
+const tableRowStyle = {
+  borderBottom: '1px solid #F1F5F9',
+  height: '60px',
+};
+
+const orderIdStyle = {
+  fontWeight: 'bold',
+  color: '#007BFF',
+};
+
+const statusBadgeStyle = (status) => {
+  const styles = {
+    pending: { bg: '#FEF3C7', color: '#92400E' },
+    completed: { bg: '#DBEAFE', color: '#1E40AF' },
+    cancelled: { bg: '#FEE2E2', color: '#991B1B' },
+  };
+  const current = styles[status] || styles.pending;
+  return {
+    padding: '6px 12px',
+    borderRadius: '20px',
+    fontSize: '12px',
+    fontWeight: '800',
+    background: current.bg,
+    color: current.color,
+    display: 'inline-block',
+    border: `2px solid ${current.color}`,
+  };
+};
+
+const paginationStyle = {
+  display: 'flex',
+  justifyContent: 'center',
+  alignItems: 'center',
+  gap: '15px',
+  marginTop: '30px',
+};
+
+const pageBtnStyle = {
+  padding: '8px 16px',
+  borderRadius: '8px',
+  border: '1px solid #E2E8F0',
+  background: '#fff',
+  fontSize: '13px',
+  fontWeight: '600',
+  cursor: 'pointer',
+};
+
+const pageInfoStyle = {
+  fontSize: '14px',
+  fontWeight: '700',
+  color: '#64748B',
+};
+
+const guestSectionStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+};
+
+const guestFormBoxStyle = {
+  maxWidth: '500px',
+  width: '100%',
+  background: '#fff',
+  padding: '40px',
+  borderRadius: '20px',
+  boxShadow: '0 10px 30px rgba(0,0,0,0.1)',
+};
+
+const guestTitleStyle = {
+  fontSize: '22px',
+  fontWeight: '800',
+  margin: '0 0 10px 0',
+  textAlign: 'center',
+};
+
+const guestDescStyle = {
+  fontSize: '14px',
+  color: '#64748B',
+  textAlign: 'center',
+  lineHeight: '1.6',
+  marginBottom: '30px',
+};
+
+const formStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '20px',
+};
+
+const inputGroupStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+};
+
+const labelStyle = {
+  fontSize: '14px',
+  fontWeight: '700',
+  color: '#475569',
+};
+
+const inputStyle = {
+  padding: '12px 16px',
+  borderRadius: '8px',
+  border: '1px solid #CBD5E1',
+  fontSize: '15px',
+};
+
+const inquiryBtnStyle = {
+  marginTop: '10px',
+  padding: '15px',
+  background: '#0A2540',
+  color: '#fff',
+  border: 'none',
+  borderRadius: '10px',
+  fontSize: '16px',
+  fontWeight: 'bold',
+  cursor: 'pointer',
+};
+
+const expandedContainerStyle = {
+  padding: '20px',
+  background: '#fff',
+  borderRadius: '12px',
+  boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)',
+  border: '1px solid #E2E8F0',
+};
+
+const expandedHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  marginBottom: '15px',
+  borderBottom: '1px solid #F1F5F9',
+  paddingBottom: '10px',
+};
+
+const expandedTitleStyle = {
+  margin: 0,
+  fontSize: '15px',
+  fontWeight: '800',
+  color: '#1E293B',
+};
+
+const expandedItemListStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '12px',
+};
+
+const expandedItemRowStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '15px',
+};
+
+const expandedItemThumbWrapperStyle = {
+  width: '50px',
+  height: '50px',
+  borderRadius: '8px',
+  overflow: 'hidden',
+  border: '1px solid #F1F5F9',
+  background: '#fff',
+};
+
+const expandedItemThumbStyle = {
+  width: '100%',
+  height: '100%',
+  objectFit: 'contain',
+};
+
+const expandedItemNameStyle = {
+  fontSize: '14px',
+  fontWeight: '700',
+  color: '#1E293B',
+};
+
+const expandedItemQtyStyle = {
+  fontSize: '12px',
+  color: '#64748B',
+  marginTop: '2px',
+};
+
+const totalSummaryStyle = {
+  marginTop: '20px',
+  paddingTop: '15px',
+  borderTop: '2px dashed #E2E8F0',
+};
+
+const totalRowStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  fontSize: '14px',
+  fontWeight: '700',
+  color: '#475569',
+};
+
+const totalPriceStyle = {
+  fontSize: '18px',
+  color: '#0A2540',
+  fontWeight: '900',
+};
+
+const statusInfoBoxStyle = (status) => {
+  const styles = {
+    pending: { bg: '#FFFBEB', border: '#FEF3C7' },
+    completed: { bg: '#F0F9FF', border: '#E0F2FE' },
+    cancelled: { bg: '#FEF2F2', border: '#FEE2E2' },
+  };
+  const current = styles[status] || styles.pending;
+  return {
+    marginTop: '20px',
+    padding: '15px',
+    borderRadius: '10px',
+    background: current.bg,
+    border: `1px solid ${current.border}`,
+  };
+};
+
+const statusInfoTitleStyle = {
+  fontSize: '14px',
+  fontWeight: '800',
+  marginBottom: '8px',
+};
+
+const statusInfoContentStyle = {
+  fontSize: '13px',
+  lineHeight: '1.6',
+  color: '#334155',
+};
+
+const expandedMemoStyle = {
+  marginTop: '15px',
+  padding: '12px',
+  background: '#F8FAFC',
+  borderRadius: '8px',
+  fontSize: '13px',
+  color: '#64748B',
+  lineHeight: '1.5',
+  border: '1px solid #F1F5F9',
+};
+
+export default Inquiry;

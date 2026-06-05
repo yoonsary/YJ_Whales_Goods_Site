@@ -1,0 +1,723 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from './supabase';
+import Modal from './components/Modal';
+
+const DEFAULT_IMG = 'https://placehold.co/800x800?text=No+Image';
+const ITEMS_PER_PAGE = 10;
+
+function App() {
+  // 탭 상태 초기화 (localStorage에서 불러오기)
+  const [activeTab, setActiveTab] = useState(() => {
+    return localStorage.getItem('adminActiveTab') || 'products';
+  });
+
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [orders, setOrders] = useState([]);
+  
+  // 검색 및 페이지네이션 상태
+  const [searchQuery, setSearchQuery] = useState(''); // 주문자 검색용
+  const [productSearchQuery, setProductSearchQuery] = useState(''); // 상품명 검색용
+  const [productsPage, setProductsPage] = useState(1);
+  const [ordersPage, setOrdersPage] = useState(1);
+
+  const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [showProductModal, setShowProductModal] = useState(false);
+  
+  // 모달 상태 관리
+  const [modal, setModal] = useState({ 
+    isOpen: false, 
+    message: '', 
+    title: '알림', 
+    type: 'alert',
+    onConfirm: null 
+  });
+
+  // 취소 사유 모달 상태
+  const [cancelModal, setCancelModal] = useState({ isOpen: false, orderId: null, reason: '' });
+
+  // 탭 변경 시 localStorage 저장
+  useEffect(() => {
+    localStorage.setItem('adminActiveTab', activeTab);
+  }, [activeTab]);
+
+  const showAlert = (message, title = '알림') => {
+    setModal({ isOpen: true, message, title, type: 'alert', onConfirm: null });
+  };
+
+  const showConfirm = (message, onConfirm, title = '확인') => {
+    setModal({ isOpen: true, message, title, type: 'confirm', onConfirm });
+  };
+
+  const closeAlert = () => {
+    setModal({ ...modal, isOpen: false });
+  };
+
+  const fileInputRef = useRef(null);
+  
+  // Form state
+  const [formData, setFormData] = useState({
+    name: '',
+    price: 0,
+    inventory: 0,
+    img: DEFAULT_IMG,
+    status: 'on_sale',
+    category: '',
+    description: '',
+    is_new: false
+  });
+
+  const [imageFile, setImageFile] = useState(null);
+
+  useEffect(() => {
+    fetchInitialData();
+  }, []);
+
+  // 탭 전환 시 최신 데이터 자동 동기화
+  useEffect(() => {
+    if (activeTab === 'orders') {
+      fetchOrders();
+    } else if (activeTab === 'products') {
+      fetchProducts();
+    }
+  }, [activeTab]);
+
+  const fetchInitialData = async () => {
+    setLoading(true);
+    await Promise.all([fetchProducts(), fetchCategories(), fetchOrders()]);
+    setLoading(false);
+  };
+
+  const fetchProducts = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setProducts(data || []);
+    } catch (error) {
+      console.error("Error fetching products: ", error);
+    }
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .order('name');
+
+      if (error) {
+        console.warn("Categories fetch failed, using defaults:", error.message);
+        throw error;
+      }
+      
+      if (!data || data.length === 0) {
+        const defaults = [{ name: '아크릴 스탠드' }, { name: '아크릴 키링' }, { name: '장패드' }];
+        const { data: inserted, error: insertError } = await supabase
+          .from('categories')
+          .insert(defaults)
+          .select();
+        
+        if (!insertError && inserted) {
+          setCategories(inserted);
+          if (!formData.category) setFormData(prev => ({ ...prev, category: inserted[0].name }));
+        } else {
+          setCategories(defaults.map((d, i) => ({ id: i, ...d })));
+          if (!formData.category) setFormData(prev => ({ ...prev, category: defaults[0].name }));
+        }
+      } else {
+        setCategories(data);
+        if (!formData.category) setFormData(prev => ({ ...prev, category: data[0].name }));
+      }
+    } catch (error) {
+      const localDefaults = [
+        { id: 'temp1', name: '아크릴 스탠드' }, 
+        { id: 'temp2', name: '아크릴 키링' }, 
+        { id: 'temp3', name: '장패드' }
+      ];
+      setCategories(localDefaults);
+      if (!formData.category) setFormData(prev => ({ ...prev, category: localDefaults[0].name }));
+    }
+  };
+
+  const fetchOrders = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setOrders(data || []);
+    } catch (error) {
+      console.error("Error fetching orders:", error);
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderId, newStatus, cancelReason = null) => {
+    try {
+      // 1. 기존 주문 정보를 가져와서 이전 상태와 아이템 확인
+      const { data: oldOrder, error: fetchError } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('id', orderId)
+        .single();
+      
+      if (fetchError) throw fetchError;
+
+      // 2. 취소로 상태가 변경되는 경우 재고 복구 로직
+      if (newStatus === 'cancelled' && oldOrder.status !== 'cancelled') {
+        const items = oldOrder.order_items || [];
+        for (const item of items) {
+          try {
+            const { data: prod, error: pError } = await supabase
+              .from('products')
+              .select('inventory, status')
+              .eq('id', item.id)
+              .single();
+            
+            if (!pError && prod) {
+              const restoredInventory = (prod.inventory || 0) + item.quantity;
+              const updateData = { inventory: restoredInventory };
+              if (prod.status === 'sold_out' && restoredInventory > 0) {
+                updateData.status = 'on_sale';
+              }
+              await supabase.from('products').update(updateData).eq('id', item.id);
+            }
+          } catch (err) {
+            console.error(`재고 복구 실패 (상품 ID: ${item.id}):`, err);
+          }
+        }
+      } 
+      // 3. 취소 상태에서 다시 다른 상태로 변경되는 경우 (재고 다시 차감)
+      else if (oldOrder.status === 'cancelled' && newStatus !== 'cancelled') {
+        const items = oldOrder.order_items || [];
+        for (const item of items) {
+          try {
+            const { data: prod, error: pError } = await supabase
+              .from('products')
+              .select('inventory, status')
+              .eq('id', item.id)
+              .single();
+            
+            if (!pError && prod) {
+              const newInventory = Math.max(0, (prod.inventory || 0) - item.quantity);
+              const updateData = { inventory: newInventory };
+              if (newInventory === 0 && prod.status === 'on_sale') {
+                updateData.status = 'sold_out';
+              }
+              await supabase.from('products').update(updateData).eq('id', item.id);
+            }
+          } catch (err) {
+            console.error(`재고 다시 차감 실패 (상품 ID: ${item.id}):`, err);
+          }
+        }
+      }
+
+      // 4. 주문 상태 업데이트
+      const updatePayload = { status: newStatus };
+      if (newStatus === 'cancelled' && cancelReason) {
+        updatePayload.cancel_reason = cancelReason;
+      } else if (newStatus !== 'cancelled') {
+        updatePayload.cancel_reason = null; // 취소가 아니면 사유 초기화
+      }
+
+      const { error } = await supabase
+        .from('orders')
+        .update(updatePayload)
+        .eq('id', orderId);
+      if (error) throw error;
+
+      await fetchInitialData(); 
+      showAlert('주문 상태가 변경되었습니다.');
+      setCancelModal({ isOpen: false, orderId: null, reason: '' });
+    } catch (error) {
+      console.error("Error updating order:", error);
+      showAlert('상태 변경에 실패했습니다.', '오류');
+    }
+  };
+
+  const handleStatusChangeClick = (orderId, newStatus) => {
+    if (newStatus === 'cancelled') {
+      setCancelModal({ isOpen: true, orderId, reason: '' });
+    } else {
+      handleUpdateOrderStatus(orderId, newStatus);
+    }
+  };
+
+  const handleDeleteOrder = async (id) => {
+    showConfirm('주문 내역을 삭제하시겠습니까?', async () => {
+      try {
+        const { error } = await supabase.from('orders').delete().eq('id', id);
+        if (error) throw error;
+        fetchOrders();
+        showAlert('삭제되었습니다.');
+      } catch (error) {
+        console.error("Error deleting order:", error);
+      }
+    });
+  };
+
+  // 필터링 및 페이지네이션 로직
+  const filteredProducts = products.filter(p => 
+    p.name.toLowerCase().includes(productSearchQuery.toLowerCase())
+  );
+  
+  const filteredOrders = orders.filter(order => 
+    order.buyer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    order.order_no?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    order.depositor_name?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const paginatedProducts = filteredProducts.slice((productsPage - 1) * ITEMS_PER_PAGE, productsPage * ITEMS_PER_PAGE);
+  const paginatedOrders = filteredOrders.slice((ordersPage - 1) * ITEMS_PER_PAGE, ordersPage * ITEMS_PER_PAGE);
+
+  const totalProductPages = Math.ceil(filteredProducts.length / ITEMS_PER_PAGE);
+  const totalOrderPages = Math.ceil(filteredOrders.length / ITEMS_PER_PAGE);
+
+  const handleAddCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    try {
+      const { error } = await supabase
+        .from('categories')
+        .insert([{ name: newCategoryName.trim() }]);
+      if (error) throw error;
+      setNewCategoryName('');
+      await fetchCategories();
+      showAlert('카테고리가 추가되었습니다.');
+    } catch (error) {
+      console.error("Error adding category:", error);
+      showAlert('카테고리 추가에 실패했습니다. (이미 존재하거나 DB 설정 확인 필요)', '오류');
+    }
+  };
+
+  const handleDeleteCategory = async (e, id, name) => {
+    e.stopPropagation(); // 모달 닫힘 방지
+    showConfirm(`'${name}' 카테고리를 삭제하시겠습니까?`, async () => {
+      try {
+        const { error } = await supabase
+          .from('categories')
+          .delete()
+          .eq('id', id);
+        if (error) throw error;
+        await fetchCategories();
+      } catch (error) {
+        console.error("Error deleting category:", error);
+        showAlert('삭제에 실패했습니다.', '오류');
+      }
+    });
+  };
+
+  const selectCategory = (name) => {
+    setFormData(prev => ({ ...prev, category: name }));
+    setShowCategoryModal(false);
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : (name === 'price' || name === 'inventory' ? parseInt(value) || 0 : value)
+    }));
+  };
+
+  const handleFileChange = (e) => {
+    if (e.target.files[0]) {
+      setImageFile(e.target.files[0]);
+    }
+  };
+
+  const uploadImage = async () => {
+    if (!imageFile) return formData.img;
+    
+    setUploading(true);
+    try {
+      const fileExt = imageFile.name.split('.').pop();
+      const fileName = `prod_${Date.now()}.${fileExt}`;
+      const { data, error } = await supabase.storage
+        .from('product-images')
+        .upload(fileName, imageFile);
+      if (error) throw error;
+      const { data: { publicUrl } } = supabase.storage
+        .from('product-images')
+        .getPublicUrl(fileName);
+      return publicUrl;
+    } catch (error) {
+      console.error("Upload error:", error);
+      showAlert("이미지 업로드에 실패했습니다. 기본 이미지를 사용합니다.", '오류');
+      return DEFAULT_IMG;
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const finalImgUrl = await uploadImage();
+      let submissionStatus = formData.status;
+      if (formData.inventory === 0 && submissionStatus === 'on_sale') {
+        submissionStatus = 'sold_out';
+      } else if (formData.inventory > 0 && submissionStatus === 'sold_out') {
+        submissionStatus = 'on_sale';
+      }
+
+      const submissionData = { ...formData, img: finalImgUrl || DEFAULT_IMG, status: submissionStatus };
+
+      if (editingId) {
+        const { error } = await supabase
+          .from('products')
+          .update(submissionData)
+          .eq('id', editingId);
+        if (error) throw error;
+        showAlert('상품이 수정되었습니다.');
+      } else {
+        const { error } = await supabase
+          .from('products')
+          .insert([submissionData]);
+        if (error) throw error;
+        showAlert('새 상품이 등록되었습니다.');
+      }
+      
+      resetForm();
+      fetchProducts();
+      setShowProductModal(false);
+    } catch (error) {
+      console.error("Error saving product: ", error);
+      showAlert('저장에 실패했습니다.', '오류');
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      name: '',
+      price: 0,
+      inventory: 0,
+      img: DEFAULT_IMG,
+      status: 'on_sale',
+      category: categories.length > 0 ? categories[0].name : '',
+      description: '',
+      is_new: false
+    });
+    setImageFile(null);
+    setEditingId(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleEdit = (product) => {
+    setEditingId(product.id);
+    setFormData({
+      name: product.name,
+      price: product.price,
+      inventory: product.inventory || 0,
+      img: product.img || DEFAULT_IMG,
+      status: product.status,
+      category: product.category,
+      description: product.description,
+      is_new: product.is_new || false
+    });
+    setShowProductModal(true);
+  };
+
+  const openRegisterModal = () => {
+    resetForm();
+    setShowProductModal(true);
+  };
+
+  const handleDelete = async (id) => {
+    showConfirm('정말 삭제하시겠습니까?', async () => {
+      try {
+        const { error } = await supabase.from('products').delete().eq('id', id);
+        if (error) throw error;
+        fetchProducts();
+        showAlert('삭제되었습니다.');
+      } catch (error) {
+        console.error("Error deleting product: ", error);
+      }
+    });
+  };
+
+  return (
+    <div style={containerStyle}>
+      <header style={headerStyle}>
+        <h1 style={titleStyle}>YJ Whales Admin</h1>
+        <p style={subtitleStyle}>상품 관리 및 주문 데이터베이스 제어</p>
+      </header>
+
+      {/* 탭 메뉴 */}
+      <div style={tabContainerStyle}>
+        <button onClick={() => setActiveTab('products')} style={activeTab === 'products' ? activeTabStyle : tabStyle}>상품 관리</button>
+        <button onClick={() => setActiveTab('orders')} style={activeTab === 'orders' ? activeTabStyle : tabStyle}>주문 확인</button>
+      </div>
+
+      <Modal 
+        isOpen={modal.isOpen} message={modal.message} title={modal.title} 
+        type={modal.type} onConfirm={modal.onConfirm} onClose={closeAlert} 
+      />
+
+      {/* 취소 사유 입력 모달 */}
+      {cancelModal.isOpen && (
+        <div style={modalOverlayStyle} onClick={() => setCancelModal({ ...cancelModal, isOpen: false })}>
+          <div style={{ ...modalContentStyle, maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>주문 취소 사유 입력</h3>
+            <p style={{ fontSize: '14px', color: '#64748B', marginBottom: '15px' }}>사용자에게 노출될 취소 사유를 적어주세요.</p>
+            <textarea 
+              style={{ ...inputStyle, height: '100px', marginBottom: '20px', resize: 'none' }}
+              placeholder="예: 재고 소진, 입금 확인 불가 등"
+              value={cancelModal.reason}
+              onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })}
+            />
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button style={cancelButtonStyle} onClick={() => setCancelModal({ ...cancelModal, isOpen: false })}>닫기</button>
+              <button style={submitButtonStyle} onClick={() => handleUpdateOrderStatus(cancelModal.orderId, 'cancelled', cancelModal.reason)}>확인</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 카테고리 관리 모달 */}
+      {showCategoryModal && (
+        <div style={modalOverlayStyle} onClick={() => setShowCategoryModal(false)}>
+          <div style={modalContentStyle} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ margin: 0 }}>카테고리 선택 및 관리</h3>
+              <button onClick={() => setShowCategoryModal(false)} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+              <input style={{ ...inputStyle, flex: 1 }} type="text" placeholder="새 카테고리 추가" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} />
+              <button onClick={handleAddCategory} style={{ ...seedBtnStyle, marginBottom: 0 }}>추가</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
+              {categories.map(cat => (
+                <div key={cat.id} onClick={() => selectCategory(cat.name)} style={{ ...catRowStyle, background: formData.category === cat.name ? '#EFF6FF' : '#F8FAFC', border: formData.category === cat.name ? '2px solid #3B82F6' : '1px solid #E2E8F0' }}>
+                  <span style={{ fontWeight: '600', color: formData.category === cat.name ? '#1D4ED8' : '#334155' }}>{cat.name}</span>
+                  <button onClick={(e) => handleDeleteCategory(e, cat.id, cat.name)} style={catDelBtnStyle}>삭제</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 상품 등록/수정 모달 */}
+      {showProductModal && (
+        <div style={modalOverlayStyle} onClick={() => setShowProductModal(false)}>
+          <div style={{ ...modalContentStyle, maxWidth: '800px', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h2 style={{ ...sectionTitleStyle, marginBottom: 0, border: 'none' }}>{editingId ? '상품 수정' : '새 상품 등록'}</h2>
+              <button onClick={() => setShowProductModal(false)} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            
+            <form onSubmit={handleSubmit} style={formStyle}>
+              <div style={formGroupStyle}>
+                <label style={labelStyle}>상품명</label>
+                <input style={inputStyle} type="text" name="name" value={formData.name} onChange={handleInputChange} required />
+              </div>
+              <div style={rowStyle}>
+                <div style={{ ...formGroupStyle, flex: 1 }}><label style={labelStyle}>가격 (원)</label><input style={inputStyle} type="number" name="price" value={formData.price} onChange={handleInputChange} required /></div>
+                <div style={{ ...formGroupStyle, flex: 1 }}><label style={labelStyle}>재고 수량</label><input style={inputStyle} type="number" name="inventory" value={formData.inventory} onChange={handleInputChange} required /></div>
+                <div style={{ ...formGroupStyle, flex: 1 }}>
+                  <label style={labelStyle}>카테고리</label>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <input style={{ ...inputStyle, flex: 1, cursor: 'pointer' }} type="text" value={formData.category || '카테고리를 선택하세요'} onClick={() => setShowCategoryModal(true)} readOnly required />
+                    <button type="button" onClick={() => setShowCategoryModal(true)} style={{ ...seedBtnStyle, marginBottom: 0, padding: '0 15px' }}>변경</button>
+                  </div>
+                </div>
+              </div>
+              <div style={formGroupStyle}>
+                <label style={labelStyle}>상품 이미지 (파일 업로드)</label>
+                <input style={inputStyle} type="file" accept="image/*" onChange={handleFileChange} ref={fileInputRef} />
+                {imageFile && <p style={{ fontSize: '12px', color: '#007BFF' }}>선택됨: {imageFile.name}</p>}
+                {!imageFile && editingId && <p style={{ fontSize: '12px', color: '#64748B' }}>이미지를 변경하지 않으려면 비워두세요.</p>}
+                {!imageFile && !editingId && <p style={{ fontSize: '12px', color: '#64748B' }}>이미지를 선택하지 않으면 기본 이미지가 사용됩니다.</p>}
+              </div>
+              <div style={rowStyle}>
+                <div style={{ ...formGroupStyle, flex: 1 }}>
+                  <label style={labelStyle}>판매 상태</label>
+                  <select style={inputStyle} name="status" value={formData.status} onChange={handleInputChange}>
+                    <option value="on_sale">판매중</option><option value="sold_out">품절</option><option value="hidden">숨김</option>
+                  </select>
+                </div>
+                <div style={{ ...formGroupStyle, flex: 1, justifyContent: 'center', paddingTop: '20px' }}>
+                  <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input type="checkbox" name="is_new" checked={formData.is_new} onChange={handleInputChange} style={{ width: '18px', height: '18px' }} />
+                    신규 상품 (메인 홈 노출)
+                  </label>
+                </div>
+              </div>
+              <div style={formGroupStyle}>
+                <label style={labelStyle}>상품 설명</label>
+                <textarea style={{ ...inputStyle, height: '100px', resize: 'vertical' }} name="description" value={formData.description} onChange={handleInputChange} required />
+              </div>
+              <div style={{ ...buttonGroupStyle, justifyContent: 'center' }}>
+                <button type="button" onClick={() => setShowProductModal(false)} style={cancelButtonStyle}>닫기</button>
+                <button type="submit" style={{ ...submitButtonStyle, maxWidth: '200px' }} disabled={uploading}>{uploading ? '업로드 중...' : (editingId ? '수정 완료' : '상품 등록')}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'products' ? (
+        <section style={listSectionStyle}>
+          <div style={sectionHeaderStyle}>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>등록된 상품 리스트</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <input type="text" placeholder="상품명 검색" style={{ ...inputStyle, padding: '8px 15px', width: '200px', fontSize: '14px' }} value={productSearchQuery} onChange={(e) => { setProductSearchQuery(e.target.value); setProductsPage(1); }} />
+              <button onClick={openRegisterModal} style={smallRegisterBtnStyle}>+ 새 상품 등록</button>
+            </div>
+          </div>
+          {loading ? <p>로딩 중...</p> : (
+            <>
+              <div style={tableWrapperStyle}>
+                <table style={tableStyle}>
+                  <thead>
+                    <tr style={tableHeaderRowStyle}>
+                      <th style={{ ...thStyle, width: '100px' }}>이미지</th>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>상품명</th>
+                      <th style={{ ...thStyle, width: '120px' }}>카테고리</th>
+                      <th style={{ ...thStyle, width: '120px' }}>가격</th>
+                      <th style={{ ...thStyle, width: '100px' }}>재고</th>
+                      <th style={{ ...thStyle, width: '120px' }}>상태</th>
+                      <th style={{ ...thStyle, width: '150px' }}>관리</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedProducts.map(product => (
+                      <tr key={product.id} style={trStyle}>
+                        <td style={tdStyle}><div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}><img src={product.img || DEFAULT_IMG} alt={product.name} style={thumbnailStyle} />{product.is_new && <span style={newBadgeStyle}>NEW</span>}</div></td>
+                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold', whiteSpace: 'normal' }}>{product.name}</td>
+                        <td style={tdStyle}>{product.category}</td>
+                        <td style={{ ...tdStyle, fontWeight: '700' }}>{product.price.toLocaleString()}원</td>
+                        <td style={{ ...tdStyle, fontWeight: 'bold', color: product.inventory <= 5 ? '#EF4444' : '#334155' }}>{product.inventory?.toLocaleString() || 0}개</td>
+                        <td style={tdStyle}><span style={statusBadgeStyle(product.status)}>{product.status === 'on_sale' ? '판매중' : product.status === 'sold_out' ? '품절' : '숨김'}</span></td>
+                        <td style={tdStyle}><button onClick={() => handleEdit(product)} style={editBtnStyle}>수정</button><button onClick={() => handleDelete(product.id)} style={deleteBtnStyle}>삭제</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination currentPage={productsPage} totalPages={totalProductPages} onPageChange={setProductsPage} />
+            </>
+          )}
+        </section>
+      ) : (
+        <section style={listSectionStyle}>
+          <div style={sectionHeaderStyle}>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>주문/예약 내역 확인 ({filteredOrders.length})</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <input type="text" placeholder="주문자, 입금자, 주문번호 검색" style={{ ...inputStyle, padding: '8px 15px', width: '250px', fontSize: '14px' }} value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setOrdersPage(1); }} />
+            </div>
+          </div>
+          {loading ? <p>로딩 중...</p> : filteredOrders.length === 0 ? <p style={emptyMsgStyle}>{searchQuery ? '검색 결과가 없습니다.' : '접수된 주문이 없습니다.'}</p> : (
+            <>
+              <div style={tableWrapperStyle}>
+                <table style={tableStyle}>
+                  <thead>
+                    <tr style={tableHeaderRowStyle}>
+                      <th style={{ ...thStyle, width: '160px' }}>주문번호/일자</th>
+                      <th style={{ ...thStyle, width: '150px' }}>주문자/입금자</th>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>상품정보</th>
+                      <th style={{ ...thStyle, width: '120px' }}>금액</th>
+                      <th style={{ ...thStyle, width: '160px' }}>상태</th>
+                      <th style={{ ...thStyle, width: '180px' }}>연락처/이메일</th>
+                      <th style={{ ...thStyle, width: '100px' }}>관리</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedOrders.map(order => (
+                      <tr key={order.id} style={trStyle}>
+                        <td style={tdStyle}><span style={orderNoStyle}>{order.order_no}</span><br/><span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()} {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span></td>
+                        <td style={tdStyle}><div style={orderNameStyle}>{order.buyer_name}</div><div style={depositorStyle}>입금: <span>{order.depositor_name}</span></div>{order.is_member && <div style={{marginTop:'8px'}}><span style={memberBadgeStyle}>{order.discord_username}</span></div>}</td>
+                        <td style={{ ...tdStyle, textAlign: 'left' }}><div style={itemsSummaryStyle}>{order.items_summary}</div>{order.memo && <div style={memoStyle}>📝 {order.memo}</div>}</td>
+                        <td style={{ ...tdStyle, fontWeight: '900', color: '#007BFF', fontSize: '16px' }}>{order.total_amount.toLocaleString()}원</td>
+                        <td style={tdStyle}><select value={order.status} onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} style={statusSelectStyle(order.status)}><option value="pending">⏳ 입금 확인중</option><option value="completed">✅ 결제 완료</option><option value="cancelled">❌ 주문 취소</option></select></td>
+                        <td style={tdStyle}><span style={{ fontSize: '13px', fontWeight: '600' }}>{order.phone}</span><br/><span style={{ fontSize: '12px', color: '#64748B' }}>{order.user_email}</span></td>
+                        <td style={tdStyle}><button onClick={() => handleDeleteOrder(order.id)} style={deleteBtnStyle}>삭제</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination currentPage={ordersPage} totalPages={totalOrderPages} onPageChange={setOrdersPage} />
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Pagination({ currentPage, totalPages, onPageChange }) {
+  if (totalPages <= 1) return null;
+  return (
+    <div style={paginationContainerStyle}>
+      <button onClick={() => onPageChange(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1} style={pageBtnStyle}>이전</button>
+      <span style={pageInfoStyle}>{currentPage} / {totalPages}</span>
+      <button onClick={() => onPageChange(prev => Math.min(prev + 1, totalPages))} disabled={currentPage === totalPages} style={pageBtnStyle}>다음</button>
+    </div>
+  );
+}
+
+// Styles
+const containerStyle = { width: '100%', minHeight: '100vh', padding: '40px 10px', fontFamily: '"Pretendard", -apple-system, sans-serif', color: '#334155', boxSizing: 'border-box', background: '#F8FAFC' };
+const headerStyle = { textAlign: 'center', marginBottom: '40px' };
+const titleStyle = { fontSize: '36px', fontWeight: '900', color: '#0F172A', margin: '0 0 10px 0' };
+const subtitleStyle = { color: '#64748B', margin: '0 0 20px 0' };
+const seedBtnStyle = { padding: '10px 20px', background: '#10B981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: '600', cursor: 'pointer', marginBottom: '20px', whiteSpace: 'nowrap' };
+const sectionTitleStyle = { fontSize: '24px', fontWeight: '800', marginBottom: '30px', color: '#1E293B', borderLeft: '5px solid #007BFF', paddingLeft: '15px' };
+const formStyle = { display: 'flex', flexDirection: 'column', gap: '25px' };
+const formGroupStyle = { display: 'flex', flexDirection: 'column', gap: '10px' };
+const rowStyle = { display: 'flex', gap: '40px', flexWrap: 'nowrap' };
+const labelStyle = { fontSize: '15px', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap' };
+const inputStyle = { padding: '14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '16px', outline: 'none', width: '100%', boxSizing: 'border-box', background: '#FFFFFF' };
+const buttonGroupStyle = { display: 'flex', gap: '15px', marginTop: '15px' };
+const submitButtonStyle = { flex: 1, padding: '16px', background: '#007BFF', color: 'white', border: 'none', borderRadius: '10px', fontSize: '17px', fontWeight: '800', cursor: 'pointer', whiteSpace: 'nowrap' };
+const cancelButtonStyle = { padding: '16px 30px', background: '#F1F5F9', color: '#475569', border: 'none', borderRadius: '10px', fontSize: '17px', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' };
+const listSectionStyle = { background: '#FFFFFF', padding: '40px', borderRadius: '20px', boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)', border: '1px solid #E2E8F0', width: '100%', boxSizing: 'border-box' };
+const sectionHeaderStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', flexWrap: 'wrap', gap: '15px' };
+const tableWrapperStyle = { overflowX: 'auto', marginTop: '20px', width: '100%' };
+const tableStyle = { width: '100%', borderCollapse: 'separate', borderSpacing: '0 10px' };
+const tableHeaderRowStyle = { background: '#F8FAFC' };
+const thStyle = { textAlign: 'center', padding: '15px', fontSize: '15px', color: '#64748B', fontWeight: '700', borderBottom: '2px solid #E2E8F0', whiteSpace: 'nowrap' };
+const trStyle = { background: '#FFFFFF' };
+const tdStyle = { padding: '20px 15px', fontSize: '15px', verticalAlign: 'middle', borderBottom: '1px solid #F1F5F9', textAlign: 'center' };
+const thumbnailStyle = { width: '80px', height: '80px', borderRadius: '12px', objectFit: 'contain', background: '#F8FAFC', border: '1px solid #E2E8F0' };
+const statusBadgeStyle = (status) => {
+  const styles = { on_sale: { bg: '#DCFCE7', color: '#166534' }, sold_out: { bg: '#FEE2E2', color: '#991B1B' }, hidden: { bg: '#F3F4F6', color: '#374151' } };
+  const current = styles[status] || { bg: '#F1F5F9', color: '#475569' };
+  return { padding: '8px 16px', borderRadius: '30px', fontSize: '14px', fontWeight: '900', background: current.bg, color: current.color, display: 'inline-block', border: `2px solid ${current.color}`, whiteSpace: 'nowrap' };
+};
+const editBtnStyle = { padding: '8px 16px', background: '#DBEAFE', border: '2px solid #3B82F6', borderRadius: '8px', marginRight: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '800', color: '#1E40AF' };
+const deleteBtnStyle = { padding: '8px 16px', background: '#FEE2E2', border: '2px solid #EF4444', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '800', color: '#B91C1C', whiteSpace: 'nowrap' };
+const modalOverlayStyle = { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0, 0, 0, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 };
+const modalContentStyle = { background: 'white', padding: '30px', borderRadius: '16px', width: '90%', maxWidth: '450px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)' };
+const tabContainerStyle = { display: 'flex', gap: '10px', marginBottom: '30px', borderBottom: '2px solid #F1F5F9', paddingBottom: '10px' };
+const tabStyle = { padding: '12px 24px', background: 'transparent', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: '700', color: '#64748B', cursor: 'pointer' };
+const activeTabStyle = { ...tabStyle, background: '#007BFF', color: 'white' };
+const orderBadgeStyle = { background: '#EF4444', color: 'white', fontSize: '11px', padding: '2px 8px', borderRadius: '10px', marginLeft: '6px' };
+const smallRegisterBtnStyle = { padding: '10px 20px', background: '#007BFF', color: 'white', border: 'none', borderRadius: '8px', fontWeight: '800', fontSize: '14px', cursor: 'pointer', whiteSpace: 'nowrap' };
+const newBadgeStyle = { position: 'absolute', top: '-5px', left: '-5px', background: '#52C41A', color: 'white', fontSize: '10px', padding: '2px 4px', borderRadius: '4px', fontWeight: 'bold' };
+const emptyMsgStyle = { textAlign: 'center', padding: '50px', color: '#64748B' };
+const orderNoStyle = { fontWeight: 'bold', fontSize: '13px', color: '#0A2540' };
+const orderDateStyle = { fontSize: '11px', color: '#94A3B8' };
+const orderNameStyle = { fontWeight: '800', fontSize: '15px' };
+const depositorStyle = { fontSize: '13px', color: '#64748B', marginTop: '4px' };
+const memberBadgeStyle = { background: '#EEF2FF', color: '#4F46E5', fontSize: '11px', padding: '3px 8px', borderRadius: '6px', fontWeight: 'bold', border: '1px solid #C7D2FE' };
+const itemsSummaryStyle = { fontSize: '14px', fontWeight: '600', color: '#334155', whiteSpace: 'normal' };
+const memoStyle = { fontSize: '12px', color: '#E11D48', marginTop: '8px', padding: '8px', background: '#FFF1F2', borderRadius: '6px', border: '1px solid #FDA4AF' };
+const amountStyle = { ...tdStyle, fontWeight: '900', color: '#007BFF', fontSize: '16px', whiteSpace: 'nowrap' };
+const statusSelectStyle = (status) => ({ padding: '8px 12px', fontSize: '13px', fontWeight: '800', borderRadius: '8px', background: '#FFFFFF', cursor: 'pointer', outline: 'none', border: `2px solid ${status === 'completed' ? '#1E40AF' : status === 'pending' ? '#92400E' : '#475569'}`, color: status === 'completed' ? '#1E40AF' : status === 'pending' ? '#92400E' : '#475569', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' });
+const paginationContainerStyle = { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '20px', marginTop: '30px' };
+const pageBtnStyle = { padding: '8px 16px', background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: '6px', cursor: 'pointer', fontSize: '14px', fontWeight: '600' };
+const pageInfoStyle = { fontSize: '14px', fontWeight: '700', color: '#475569' };
+const catRowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 15px', borderRadius: '8px', cursor: 'pointer', transition: 'all 0.2s' };
+const catDelBtnStyle = { border: 'none', background: '#FEE2E2', color: '#EF4444', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' };
+
+export default App;
