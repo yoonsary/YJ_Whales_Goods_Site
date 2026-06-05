@@ -161,24 +161,40 @@
   }
 }
 
-.ticks {
-  position: relative;
-  width: 100%;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
+/* Global Responsive Utilities */
+@media (max-width: 768px) {
+  .mobile-hide {
+    display: none !important;
+  }
+  
+  .mobile-show {
+    display: block !important;
   }
 
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
+  .stack-on-mobile {
+    flex-direction: column !important;
   }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
+
+  .full-width-on-mobile {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
+
+  .grid-2-mobile {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .grid-1-mobile {
+    grid-template-columns: 1fr !important;
+  }
+
+  .p-mobile-20 {
+    padding: 20px !important;
+  }
+}
+
+.mobile-show {
+  display: none;
 }

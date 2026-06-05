@@ -12,12 +12,21 @@ const BANNERS = [
 function Home({ setPage, products = [], addToCart }) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [newGoodsIndex, setNewGoodsIndex] = useState(0);
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
+  const itemsPerPage = isMobile ? 1 : 4;
 
   const handleOrderNow = (e, product) => {
     e.stopPropagation();
     const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
     
-    // 품절인 경우에도 addToCart를 호출하여 토스트 알림을 띄우고, 페이지 이동은 막음
     if (isSoldOut) {
       addToCart(product, 1);
       return;
@@ -27,7 +36,6 @@ function Home({ setPage, products = [], addToCart }) {
     setPage('checkout');
   };
 
-  // 자동 슬라이드 설정 (메인 배너)
   useEffect(() => {
     if (BANNERS.length <= 1) return;
     const timer = setInterval(() => {
@@ -48,9 +56,7 @@ function Home({ setPage, products = [], addToCart }) {
     setCurrentSlide((prev) => (prev - 1 + BANNERS.length) % BANNERS.length);
   };
 
-  // 신규 상품 필터링 (is_new가 true인 모든 상품)
   const NEW_PRODUCTS = products.filter(p => p.is_new);
-  const itemsPerPage = 4;
   const maxIndex = Math.max(0, NEW_PRODUCTS.length - itemsPerPage);
 
   const nextNewGoods = () => {
@@ -65,8 +71,8 @@ function Home({ setPage, products = [], addToCart }) {
     <div style={{ background: '#FFFFFF' }}>
       
       {/* 캐러셀 히어로 배너 */}
-      <div style={carouselContainerStyle}>
-        <div style={carouselInnerStyle}>
+      <div style={{...carouselContainerStyle, height: isMobile ? '300px' : '450px'}}>
+        <div style={{...carouselInnerStyle, width: isMobile ? '100%' : '94%', borderRadius: isMobile ? '0' : '24px'}}>
           {BANNERS.map((banner, index) => (
             <div 
               key={banner.id} 
@@ -78,45 +84,51 @@ function Home({ setPage, products = [], addToCart }) {
                 transform: `scale(${index === currentSlide ? 1 : 0.95})`,
                 transition: 'all 1s cubic-bezier(0.4, 0, 0.2, 1)',
                 position: 'absolute',
-                borderRadius: '24px',
+                borderRadius: isMobile ? '0' : '24px',
                 overflow: 'hidden',
                 cursor: 'pointer'
               }}
               onClick={() => setPage('store')}
             >
-              <div style={heroContentStyle}>
+              <div style={{...heroContentStyle, textAlign: isMobile ? 'center' : 'left'}}>
                 <span style={heroTagStyle}>2026 OFFICIAL MERCH</span>
-                <h1 style={heroTitleStyle}>{banner.title}</h1>
-                <p style={heroSubTitleStyle}>{banner.sub}</p>
-                <button style={heroBtnStyle}>지금 구매하기</button>
+                <h1 style={{...heroTitleStyle, fontSize: isMobile ? '28px' : '48px'}}>{banner.title}</h1>
+                <p style={{...heroSubTitleStyle, fontSize: isMobile ? '14px' : '18px', marginBottom: isMobile ? '20px' : '30px'}}>{banner.sub}</p>
+                <button style={{...heroBtnStyle, padding: isMobile ? '12px 30px' : '15px 40px', fontSize: isMobile ? '14px' : '16px'}}>지금 구매하기</button>
               </div>
             </div>
           ))}
 
-          <button style={prevBtnStyle} onClick={prevSlide} aria-label="Previous slide">❮</button>
-          <button style={nextBtnStyle} onClick={nextSlide} aria-label="Next slide">❯</button>
+          {BANNERS.length > 1 && (
+            <>
+              <button style={{...prevBtnStyle, left: isMobile ? '10px' : '30px'}} onClick={prevSlide}>❮</button>
+              <button style={{...nextBtnStyle, right: isMobile ? '10px' : '30px'}} onClick={nextSlide}>❯</button>
+            </>
+          )}
         </div>
         
-        <div style={indicatorContainerStyle}>
-          {BANNERS.map((_, i) => (
-            <div 
-              key={i} 
-              style={{
-                ...indicatorStyle,
-                background: i === currentSlide ? '#0A2540' : 'rgba(10, 37, 64, 0.2)',
-                width: i === currentSlide ? '30px' : '8px'
-              }}
-              onClick={() => setCurrentSlide(i)}
-            />
-          ))}
-        </div>
+        {BANNERS.length > 1 && (
+          <div style={{...indicatorContainerStyle, bottom: isMobile ? '15px' : '30px'}}>
+            {BANNERS.map((_, i) => (
+              <div 
+                key={i} 
+                style={{
+                  ...indicatorStyle,
+                  background: i === currentSlide ? '#0A2540' : 'rgba(10, 37, 64, 0.2)',
+                  width: i === currentSlide ? '30px' : '8px'
+                }}
+                onClick={() => setCurrentSlide(i)}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 신규 상품 리스트 섹션 (캐러셀 적용) */}
-      <div style={sectionContainerStyle}>
-        <div style={sectionHeaderStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-            <h2 style={sectionTitleStyle}>신규 굿즈</h2>
+      <div style={{...sectionContainerStyle, padding: isMobile ? '40px 20px' : '80px 20px'}}>
+        <div style={{...sectionHeaderStyle, flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'flex-end', gap: isMobile ? '15px' : '0'}}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: isMobile ? '100%' : 'auto', gap: '20px' }}>
+            <h2 style={{...sectionTitleStyle, fontSize: isMobile ? '24px' : '32px'}}>신규 굿즈</h2>
             {NEW_PRODUCTS.length > itemsPerPage && (
               <div style={sliderControlStyle}>
                 <button 
@@ -136,20 +148,20 @@ function Home({ setPage, products = [], addToCart }) {
               </div>
             )}
           </div>
-          <span style={moreBtnStyle} onClick={() => setPage('store')}>전체 상품 보기 +</span>
+          <span style={{...moreBtnStyle, alignSelf: isMobile ? 'flex-end' : 'auto'}} onClick={() => setPage('store')}>전체 상품 보기 +</span>
         </div>
 
         <div style={{ position: 'relative', overflow: 'hidden' }}>
           <div style={{ 
             display: 'flex', 
-            gap: '30px',
-            transform: `translateX(calc(-${newGoodsIndex * (100 / itemsPerPage)}% - ${newGoodsIndex * (30 * (itemsPerPage - 1) / itemsPerPage)}px))`,
+            gap: isMobile ? '15px' : '30px',
+            transform: `translateX(calc(-${newGoodsIndex * (100 / itemsPerPage)}% - ${newGoodsIndex * (isMobile ? 15 : (30 * (itemsPerPage - 1) / itemsPerPage))}px))`,
             transition: 'transform 0.5s ease-in-out',
           }}>
             {NEW_PRODUCTS.map(product => {
               const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
               return (
-                <div key={product.id} style={{ ...productCardStyle, flex: `0 0 calc(${(100 / itemsPerPage)}% - ${(30 * (itemsPerPage - 1) / itemsPerPage)}px)`, minWidth: '260px' }} onClick={() => setPage(`product/${product.id}`)}>
+                <div key={product.id} style={{ ...productCardStyle, flex: isMobile ? '0 0 100%' : `0 0 calc(${(100 / itemsPerPage)}% - ${(30 * (itemsPerPage - 1) / itemsPerPage)}px)`, minWidth: isMobile ? '100%' : '260px' }} onClick={() => setPage(`product/${product.id}`)}>
                   <div style={imageWrapperStyle}>
                     <img src={product.img} alt={product.name} style={imageStyle} />
                     {isSoldOut ? (

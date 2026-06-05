@@ -1,27 +1,36 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 function Footer({ setPage }) {
   const currentYear = new Date().getFullYear();
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
 
   return (
-    <footer style={footerStyle}>
-      <div style={footerContentStyle}>
+    <footer style={{...footerStyle, padding: isMobile ? '60px 20px 30px 20px' : '80px 20px 40px 20px'}}>
+      <div style={{...footerContentStyle, gridTemplateColumns: isMobile ? '1fr' : '1.5fr 1fr 1fr 1.5fr', textAlign: isMobile ? 'center' : 'left', gap: isMobile ? '30px' : '40px'}}>
         {/* Column 1: Brand & Bio */}
-        <div style={columnStyle}>
+        <div style={{...columnStyle, alignItems: isMobile ? 'center' : 'flex-start'}}>
           <h2 style={footerLogoStyle}>YJ WHALES</h2>
           <p style={footerDescStyle}>
             YJ Whales 공식 굿즈 스토어입니다.
           </p>
           <div style={socialLinksStyle}>
             <a href="https://x.com/Yangju_Whale" target="_blank" rel="noreferrer" style={socialIconStyle}>X</a>
-            <a href="https://discord.gg/tuN5xJat53" target="_blank" rel="noreferrer" style={socialIconStyle}>Discord</a>
+            <a href="https://discord.gg/tuN5x Jat53" target="_blank" rel="noreferrer" style={socialIconStyle}>Discord</a>
           </div>
         </div>
 
         {/* Column 2: Shopping */}
         <div style={columnStyle}>
           <h4 style={sectionTitleStyle}>SHOPPING</h4>
-          <ul style={listStyle}>
+          <ul style={{...listStyle, alignItems: isMobile ? 'center' : 'flex-start'}}>
             <li style={listItemStyle} onClick={() => setPage('store')}>전체 상품</li>
           </ul>
         </div>
@@ -29,7 +38,7 @@ function Footer({ setPage }) {
         {/* Column 3: Support */}
         <div style={columnStyle}>
           <h4 style={sectionTitleStyle}>SUPPORT</h4>
-          <ul style={listStyle}>
+          <ul style={{...listStyle, alignItems: isMobile ? 'center' : 'flex-start'}}>
             <li style={listItemStyle} onClick={() => setPage('inquiry')}>주문 조회</li>
             <li style={listItemStyle} onClick={() => setPage('terms')}>이용약관</li>
             <li style={listItemStyle} onClick={() => setPage('privacy')}>개인정보처리방침</li>
@@ -49,7 +58,7 @@ function Footer({ setPage }) {
       </div>
 
       <div style={footerBottomStyle}>
-        <div style={bottomContentStyle}>
+        <div style={{...bottomContentStyle, flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '10px' : '0'}}>
           <p style={copyrightStyle}>© {currentYear} YJ Whales. All Rights Reserved.</p>
         </div>
       </div>

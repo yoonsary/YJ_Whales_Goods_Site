@@ -1,56 +1,171 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import logo from '../img/logo.png';
 
 function Navbar({ setPage, cartCount, user, onLogin, onLogout }) {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const handleNavigate = (page) => {
+    setPage(page);
+    setIsMobileMenuOpen(false);
+  };
+
   return (
-    <nav style={navStyle}>
-      <div style={brandContainerStyle} onClick={() => setPage('home')}>
-        <img src={logo} alt="YJ Whales Logo" style={logoImgStyle} />
-        <div style={logoTextStyle}>
+    <nav style={{...navStyle, padding: isMobile ? '10px 15px' : '10px 40px'}}>
+      <div style={brandContainerStyle} onClick={() => handleNavigate('home')}>
+        <img src={logo} alt="YJ Whales Logo" style={{...logoImgStyle, height: isMobile ? '40px' : '50px'}} />
+        <div style={{...logoTextStyle, fontSize: isMobile ? '18px' : '22px'}}>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             YJ <span style={{ color: '#FFFFFF', marginLeft: '6px' }}>WHALES</span>
           </div>
           <div style={subTextStyle}>GOODS STORE</div>
         </div>
       </div>
-      <div style={menuStyle}>
-        <span style={linkStyle} onClick={() => setPage('home')}>홈</span>
-        <span style={linkStyle} onClick={() => setPage('store')}>스토어</span>
-        <span style={linkStyle} onClick={() => setPage('inquiry')}>주문조회</span>
-        <div style={cartContainerStyle} onClick={() => setPage('cart')}>
-          <span style={cartBtnStyle}>
-            장바구니
-            {cartCount > 0 && <span style={badgeStyle}>{cartCount}</span>}
-          </span>
-        </div>
-        
-        <div style={authSectionStyle}>
-          {user ? (
-            <div style={userProfileStyle}>
-              <img 
-                src={user.user_metadata?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"} 
-                alt="Avatar" 
-                style={avatarStyle} 
-              />
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                <span style={usernameStyle}>{user.user_metadata?.full_name || user.user_metadata?.custom_claims?.global_name || "사용자"}</span>
-                <span style={{ fontSize: '10px', color: '#A0AEC0' }}>{user.email}</span>
+
+      {!isMobile ? (
+        <div style={menuStyle}>
+          <span style={linkStyle} onClick={() => handleNavigate('home')}>홈</span>
+          <span style={linkStyle} onClick={() => handleNavigate('store')}>스토어</span>
+          <span style={linkStyle} onClick={() => handleNavigate('inquiry')}>주문조회</span>
+          <div style={cartContainerStyle} onClick={() => handleNavigate('cart')}>
+            <span style={cartBtnStyle}>
+              장바구니
+              {cartCount > 0 && <span style={badgeStyle}>{cartCount}</span>}
+            </span>
+          </div>
+          
+          <div style={authSectionStyle}>
+            {user ? (
+              <div style={userProfileStyle}>
+                <img 
+                  src={user.user_metadata?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"} 
+                  alt="Avatar" 
+                  style={avatarStyle} 
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                  <span style={usernameStyle}>{user.user_metadata?.full_name || user.user_metadata?.custom_claims?.global_name || "사용자"}</span>
+                  <span style={{ fontSize: '10px', color: '#A0AEC0' }}>{user.email}</span>
+                </div>
+                <button style={logoutBtnStyle} onClick={onLogout}>로그아웃</button>
               </div>
-              <button style={logoutBtnStyle} onClick={onLogout}>로그아웃</button>
-            </div>
-          ) : (
-            <button style={loginBtnStyle} onClick={onLogin}>
-              <svg width="18" height="18" viewBox="0 0 127.14 96.36" fill="white" xmlns="http://www.w3.org/2000/svg">
-                <path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.71,32.65-1.82,56.6.48,80.05a105.73,105.73,0,0,0,32.06,16.15,77.7,77.7,0,0,0,6.89-11.11,68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1,105.25,105.25,0,0,0,32.06-16.15C129.58,50.49,124.38,27.05,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/>
-              </svg>
-              로그인
-            </button>
-          )}
+            ) : (
+              <button style={loginBtnStyle} onClick={onLogin}>
+                <svg width="18" height="18" viewBox="0 0 127.14 96.36" fill="white" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.71,32.65-1.82,56.6.48,80.05a105.73,105.73,0,0,0,32.06,16.15,77.7,77.7,0,0,0,6.89-11.11,68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1,105.25,105.25,0,0,0,32.06-16.15C129.58,50.49,124.38,27.05,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/>
+                </svg>
+                로그인
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+          <div style={cartContainerStyle} onClick={() => handleNavigate('cart')}>
+            <div style={{...cartBtnStyle, padding: '8px 12px'}}>
+              🛒
+              {cartCount > 0 && <span style={badgeStyle}>{cartCount}</span>}
+            </div>
+          </div>
+          <button 
+            style={hamburgerBtnStyle} 
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          >
+            {isMobileMenuOpen ? '✕' : '☰'}
+          </button>
+        </div>
+      )}
+
+      {/* 모바일 메뉴 드로어 */}
+      {isMobile && isMobileMenuOpen && (
+        <div style={mobileDrawerStyle}>
+          <div style={mobileMenuLinksStyle}>
+            <span style={mobileLinkStyle} onClick={() => handleNavigate('home')}>홈</span>
+            <span style={mobileLinkStyle} onClick={() => handleNavigate('store')}>스토어</span>
+            <span style={mobileLinkStyle} onClick={() => handleNavigate('inquiry')}>주문조회</span>
+            <span style={mobileLinkStyle} onClick={() => handleNavigate('cart')}>장바구니 ({cartCount})</span>
+          </div>
+          <div style={mobileAuthSectionStyle}>
+            {user ? (
+              <div style={mobileUserProfileStyle}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '15px' }}>
+                  <img 
+                    src={user.user_metadata?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"} 
+                    alt="Avatar" 
+                    style={avatarStyle} 
+                  />
+                  <div>
+                    <div style={usernameStyle}>{user.user_metadata?.full_name || "사용자"}</div>
+                    <div style={{ fontSize: '11px', color: '#A0AEC0' }}>{user.email}</div>
+                  </div>
+                </div>
+                <button style={{...logoutBtnStyle, width: '100%', padding: '10px'}} onClick={() => { onLogout(); setIsMobileMenuOpen(false); }}>로그아웃</button>
+              </div>
+            ) : (
+              <button style={{...loginBtnStyle, width: '100%', justifyContent: 'center', padding: '12px'}} onClick={() => { onLogin(); setIsMobileMenuOpen(false); }}>
+                로그인
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </nav>
   );
 }
+
+const hamburgerBtnStyle = {
+  background: 'none',
+  border: 'none',
+  color: 'white',
+  fontSize: '24px',
+  cursor: 'pointer',
+  padding: '5px',
+};
+
+const mobileDrawerStyle = {
+  position: 'absolute',
+  top: '100%',
+  left: 0,
+  width: '100%',
+  background: '#0A2540',
+  padding: '20px',
+  boxShadow: '0 10px 20px rgba(0,0,0,0.2)',
+  zIndex: 999,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '20px',
+  borderTop: '1px solid rgba(255,255,255,0.1)',
+};
+
+const mobileMenuLinksStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '15px',
+};
+
+const mobileLinkStyle = {
+  fontSize: '18px',
+  fontWeight: '800',
+  color: '#FFFFFF',
+  padding: '10px 0',
+  borderBottom: '1px solid rgba(255,255,255,0.05)',
+};
+
+const mobileAuthSectionStyle = {
+  marginTop: '10px',
+  paddingTop: '20px',
+  borderTop: '1px solid rgba(255,255,255,0.1)',
+};
+
+const mobileUserProfileStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+};
 
 // 스포티하고 깔끔한 네이비&화이트 스타일링
 const navStyle = {

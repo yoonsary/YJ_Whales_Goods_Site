@@ -1,6 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 function Cart({ cart, setPage, addToCart, removeFromCart, showConfirm }) {
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
+
   const calculateTotal = () => {
     return cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
   };
@@ -16,8 +26,8 @@ function Cart({ cart, setPage, addToCart, removeFromCart, showConfirm }) {
   };
 
   return (
-    <div style={containerStyle}>
-      <h2 style={titleStyle}>장바구니</h2>
+    <div style={{...containerStyle, margin: isMobile ? '20px auto' : '40px auto'}}>
+      <h2 style={{...titleStyle, fontSize: isMobile ? '22px' : '28px', marginBottom: isMobile ? '20px' : '30px'}}>장바구니</h2>
       
       {cart.length === 0 ? (
         <div style={emptyCartStyle}>
@@ -25,27 +35,31 @@ function Cart({ cart, setPage, addToCart, removeFromCart, showConfirm }) {
           <button style={goStoreBtnStyle} onClick={() => setPage('store')}>쇼핑하러 가기</button>
         </div>
       ) : (
-        <div style={splitLayoutStyle}>
+        <div style={{...splitLayoutStyle, gridTemplateColumns: isMobile ? '1fr' : '1fr 350px', gap: isMobile ? '20px' : '40px'}}>
           {/* 좌측: 상품 리스트 */}
           <div style={itemsListStyle}>
             {cart.map((item, idx) => (
-              <div key={idx} style={cartItemStyle}>
-                <img src={item.product.img} alt={item.product.name} style={itemImgStyle} />
-                <div style={itemInfoStyle}>
-                  <h4 style={itemNameStyle}>{item.product.name}</h4>
+              <div key={idx} style={{...cartItemStyle, padding: isMobile ? '15px' : '20px', gap: isMobile ? '12px' : '20px', flexDirection: 'row', flexWrap: 'wrap'}}>
+                <img src={item.product.img} alt={item.product.name} style={{...itemImgStyle, width: isMobile ? '60px' : '80px', height: isMobile ? '60px' : '80px'}} />
+                <div style={{...itemInfoStyle, minWidth: isMobile ? 'calc(100% - 100px)' : 'auto'}}>
+                  <h4 style={{...itemNameStyle, fontSize: isMobile ? '14px' : '16px'}}>{item.product.name}</h4>
                   <p style={itemPriceStyle}>{item.product.price.toLocaleString()}원</p>
                 </div>
-                <div style={quantityControlStyle}>
-                  <button style={qtyBtnStyle} onClick={() => handleUpdateQuantity(item.product, -1)} disabled={item.quantity <= 1}>-</button>
-                  <span style={qtyValueStyle}>{item.quantity}</span>
-                  <button style={qtyBtnStyle} onClick={() => handleUpdateQuantity(item.product, 1)}>+</button>
+                
+                <div style={{ display: 'flex', width: isMobile ? '100%' : 'auto', justifyContent: 'space-between', alignItems: 'center', marginTop: isMobile ? '10px' : '0', paddingLeft: isMobile ? '72px' : '0' }}>
+                  <div style={quantityControlStyle}>
+                    <button style={{...qtyBtnStyle, width: isMobile ? '28px' : '30px', height: isMobile ? '28px' : '30px'}} onClick={() => handleUpdateQuantity(item.product, -1)} disabled={item.quantity <= 1}>-</button>
+                    <span style={{...qtyValueStyle, width: isMobile ? '35px' : '40px'}}>{item.quantity}</span>
+                    <button style={{...qtyBtnStyle, width: isMobile ? '28px' : '30px', height: isMobile ? '28px' : '30px'}} onClick={() => handleUpdateQuantity(item.product, 1)}>+</button>
+                  </div>
+                  <div style={{...itemTotalStyle, width: isMobile ? 'auto' : '120px', fontSize: isMobile ? '16px' : '18px'}}>
+                    {(item.product.price * item.quantity).toLocaleString()}원
+                  </div>
                 </div>
-                <div style={itemTotalStyle}>
-                  {(item.product.price * item.quantity).toLocaleString()}원
-                </div>
+
                 <button 
                   onClick={() => handleDeleteItem(item.product.id)}
-                  style={deleteItemBtnStyle}
+                  style={{...deleteItemBtnStyle, position: isMobile ? 'absolute' : 'static', top: '10px', right: '10px'}}
                   title="삭제"
                 >
                   ×
@@ -55,8 +69,8 @@ function Cart({ cart, setPage, addToCart, removeFromCart, showConfirm }) {
           </div>
 
           {/* 우측: 결제 정보 요약 */}
-          <div style={summaryContainerStyle}>
-            <div style={summaryBoxStyle}>
+          <div style={{...summaryContainerStyle, position: isMobile ? 'static' : 'sticky'}}>
+            <div style={{...summaryBoxStyle, padding: isMobile ? '20px' : '30px'}}>
               <h3 style={summaryTitleStyle}>결제 정보</h3>
               <div style={summaryRowStyle}>
                 <span>총 상품 금액</span>
@@ -65,12 +79,12 @@ function Cart({ cart, setPage, addToCart, removeFromCart, showConfirm }) {
               <div style={dividerStyle} />
               <div style={totalRowStyle}>
                 <span>총 결제 금액</span>
-                <span style={totalAmountStyle}>{calculateTotal().toLocaleString()}원</span>
+                <span style={{...totalAmountStyle, fontSize: isMobile ? '20px' : '24px'}}>{calculateTotal().toLocaleString()}원</span>
               </div>
-              <p style={{ fontSize: '12px', color: '#64748B', textAlign: 'center', marginBottom: '20px' }}>
+              <p style={{ fontSize: '11px', color: '#64748B', textAlign: 'center', marginBottom: '20px' }}>
                 * 본 상품은 현장 수령 또는 선입금 예약 상품입니다.
               </p>
-              <button style={orderBtnStyle} onClick={() => setPage('checkout')}>
+              <button style={{...orderBtnStyle, padding: isMobile ? '15px' : '18px', fontSize: isMobile ? '16px' : '18px'}} onClick={() => setPage('checkout')}>
                 예약/주문하기
               </button>
             </div>
@@ -134,6 +148,7 @@ const cartItemStyle = {
   borderRadius: '12px',
   boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
   gap: '20px',
+  position: 'relative',
 };
 
 const itemImgStyle = {

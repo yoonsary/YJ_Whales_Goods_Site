@@ -14,6 +14,16 @@ function Inquiry({ user, showAlert }) {
   const [hasSearched, setHasSearched] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
+  const isUltraSmall = windowWidth <= 350;
 
   useEffect(() => {
     if (user) {
@@ -164,9 +174,73 @@ function Inquiry({ user, showAlert }) {
       );
     }
 
+    if (isMobile) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          {paginatedOrders.map(order => (
+            <div key={order.id} style={mobileOrderCardStyle(expandedOrderId === order.id, isUltraSmall)} onClick={() => toggleOrder(order.id)}>
+              <div style={mobileCardHeaderStyle}>
+                <span style={{...orderIdStyle, fontSize: isUltraSmall ? '11px' : '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{order.order_no}</span>
+                <span style={{...statusBadgeStyle(order.status), fontSize: isUltraSmall ? '9px' : '10px', padding: isUltraSmall ? '3px 6px' : '4px 8px', flexShrink: 0, marginLeft: '10px'}}>
+                  {order.status === 'pending' ? '확인중' : order.status === 'completed' ? '완료' : '취소'}
+                </span>
+              </div>
+              <div style={mobileCardBodyStyle}>
+                <div style={{ fontWeight: '700', fontSize: isUltraSmall ? '14px' : '15px', color: '#1E293B', marginBottom: '8px', lineHeight: '1.4' }}>
+                  {getSimplifiedSummary(order)}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ fontSize: isUltraSmall ? '11px' : '12px', color: '#94A3B8', whiteSpace: 'nowrap', flexShrink: 0 }}>{new Date(order.created_at).toLocaleDateString()}</span>
+                  <span style={{ fontWeight: '900', color: '#0A2540', fontSize: isUltraSmall ? '15px' : '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {order.total_amount.toLocaleString()}원
+                  </span>
+                </div>
+              </div>
+              
+              {expandedOrderId === order.id && (
+                <div style={{ marginTop: '15px', borderTop: '1px solid #F1F5F9', paddingTop: '15px' }} onClick={(e) => e.stopPropagation()}>
+                  <div style={expandedItemListStyle}>
+                    {renderDetailItems(order)}
+                  </div>
+                  
+                  <div style={statusInfoBoxStyle(order.status)}>
+                    {order.status === 'pending' && (
+                      <>
+                        <div style={statusInfoTitleStyle}>입금 안내</div>
+                        <div style={statusInfoContentStyle}>
+                          <strong>우리은행 1002-xxx-xxxxxx</strong><br/>
+                          <span>예금주: 홍길동 (양주 웨일즈)</span>
+                        </div>
+                      </>
+                    )}
+                    {order.status === 'completed' && (
+                      <div style={statusInfoContentStyle}>결제가 정상 확인되었습니다. 감사합니다!</div>
+                    )}
+                    {order.status === 'cancelled' && (
+                      <div style={statusInfoContentStyle}><strong>사유:</strong> {order.cancel_reason || '관리자 문의'}</div>
+                    )}
+                  </div>
+
+                  {order.memo && (
+                    <div style={expandedMemoStyle}>
+                      <strong>📝 메모:</strong> {order.memo}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div style={{ textAlign: 'center', marginTop: '10px', color: '#CBD5E1', fontSize: '12px' }}>
+                {expandedOrderId === order.id ? '▲ 접기' : '▼ 상세 내역 보기'}
+              </div>
+            </div>
+          ))}
+          {renderPagination()}
+        </div>
+      );
+    }
+
     return (
       <>
-        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+        <div style={{ overflowX: 'hidden', width: '100%', marginBottom: '20px' }}>
           <table style={tableStyle}>
             <thead>
               <tr style={tableHeaderStyle}>
@@ -197,7 +271,7 @@ function Inquiry({ user, showAlert }) {
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <span style={statusBadgeStyle(order.status)}>
-                        {order.status === 'pending' ? '입금 확인중' : order.status === 'completed' ? '주문 완료' : '주문 취소'}
+                        {order.status === 'pending' ? '확인중' : order.status === 'completed' ? '완료' : '취소'}
                       </span>
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '800', color: '#0A2540', fontSize: '14px' }}>
@@ -271,32 +345,36 @@ function Inquiry({ user, showAlert }) {
             </tbody>
           </table>
         </div>
-        
-        {totalPages > 1 && (
-          <div style={paginationStyle}>
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} style={pageBtnStyle}>이전</button>
-            <span style={pageInfoStyle}>{currentPage} / {totalPages}</span>
-            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} style={pageBtnStyle}>다음</button>
-          </div>
-        )}
+        {renderPagination()}
       </>
     );
   };
 
+  const renderPagination = () => {
+    if (totalPages <= 1) return null;
+    return (
+      <div style={paginationStyle}>
+        <button onClick={(e) => { e.stopPropagation(); setCurrentPage(p => Math.max(1, p - 1)); }} disabled={currentPage === 1} style={pageBtnStyle}>이전</button>
+        <span style={pageInfoStyle}>{currentPage} / {totalPages}</span>
+        <button onClick={(e) => { e.stopPropagation(); setCurrentPage(p => Math.min(totalPages, p + 1)); }} disabled={currentPage === totalPages} style={pageBtnStyle}>다음</button>
+      </div>
+    );
+  };
+
   return (
-    <div style={containerStyle}>
-      <h2 style={titleStyle}>주문 조회</h2>
+    <div style={{...containerStyle, margin: isMobile ? '20px auto' : '40px auto'}}>
+      <h2 style={{...titleStyle, fontSize: isMobile ? '24px' : '28px', marginBottom: isMobile ? '20px' : '40px'}}>주문 조회</h2>
 
       {user ? (
-        <div style={memberSectionStyle}>
-          <div style={welcomeBoxStyle}>
+        <div style={{...memberSectionStyle, padding: isMobile ? '20px' : '40px'}}>
+          <div style={{...welcomeBoxStyle, flexDirection: isMobile ? 'column' : 'row', padding: isMobile ? '20px' : '30px', textAlign: isMobile ? 'center' : 'left'}}>
             <img 
               src={user.user_metadata?.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"} 
               alt="Avatar" 
               style={userAvatarStyle} 
             />
             <div>
-              <h3 style={welcomeTitleStyle}>반갑습니다, {user.user_metadata?.full_name || "회원"}님!</h3>
+              <h3 style={{...welcomeTitleStyle, fontSize: isMobile ? '18px' : '20px'}}>반갑습니다, {user.user_metadata?.full_name || "회원"}님!</h3>
               <p style={welcomeDescStyle}>디스코드 계정과 연동된 실시간 주문 내역입니다.</p>
             </div>
           </div>
@@ -306,8 +384,8 @@ function Inquiry({ user, showAlert }) {
         </div>
       ) : (
         <div style={guestSectionStyle}>
-          <div style={guestFormBoxStyle}>
-            <h3 style={guestTitleStyle}>비회원 주문 조회</h3>
+          <div style={{...guestFormBoxStyle, padding: isMobile ? '30px 20px' : '40px'}}>
+            <h3 style={{...guestTitleStyle, fontSize: isMobile ? '20px' : '22px'}}>비회원 주문 조회</h3>
             <p style={guestDescStyle}>주문 시 입력하신 이름과 연락처를 통해 주문 내역을 조회할 수 있습니다.</p>
             
             <form onSubmit={handleGuestInquiry} style={formStyle}>
@@ -333,12 +411,12 @@ function Inquiry({ user, showAlert }) {
                   style={inputStyle}
                 />
               </div>
-              <button type="submit" style={inquiryBtnStyle}>조회하기</button>
+              <button type="submit" style={{...inquiryBtnStyle, padding: isMobile ? '12px' : '15px'}}>조회하기</button>
             </form>
           </div>
 
           {hasSearched && (
-            <div style={{ marginTop: '50px', width: '100%' }}>
+            <div style={{ marginTop: isMobile ? '30px' : '50px', width: '100%' }}>
               <h4 style={listTitleStyle}>조회 결과</h4>
               {renderOrderTable()}
             </div>
@@ -668,6 +746,31 @@ const expandedMemoStyle = {
   color: '#64748B',
   lineHeight: '1.5',
   border: '1px solid #F1F5F9',
+};
+
+const mobileOrderCardStyle = (isExpanded, isUltraSmall) => ({
+  background: '#FFFFFF',
+  borderRadius: '16px',
+  padding: isUltraSmall ? '15px 12px' : '20px',
+  border: `1px solid ${isExpanded ? '#007BFF' : '#F1F5F9'}`,
+  boxShadow: isExpanded ? '0 10px 20px rgba(0,123,255,0.1)' : '0 2px 8px rgba(0,0,0,0.05)',
+  cursor: 'pointer',
+  transition: 'all 0.3s ease',
+  position: 'relative',
+});
+
+const mobileCardHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  marginBottom: '12px',
+  borderBottom: '1px solid #F8FAFC',
+  paddingBottom: '10px',
+};
+
+const mobileCardBodyStyle = {
+  display: 'flex',
+  flexDirection: 'column',
 };
 
 export default Inquiry;

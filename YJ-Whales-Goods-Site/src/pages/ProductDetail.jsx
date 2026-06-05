@@ -1,7 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 function ProductDetail({ product, addToCart, setPage }) {
   const [quantity, setQuantity] = useState(1);
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
 
   const increaseQuantity = () => setQuantity(prev => prev + 1);
   const decreaseQuantity = () => setQuantity(prev => (prev > 1 ? prev - 1 : 1));
@@ -24,36 +33,36 @@ function ProductDetail({ product, addToCart, setPage }) {
   const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
 
   return (
-    <div style={containerStyle}>
-      <div style={contentWrapperStyle}>
+    <div style={{...containerStyle, margin: isMobile ? '20px auto' : '60px auto'}}>
+      <div style={{...contentWrapperStyle, gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr', gap: isMobile ? '30px' : '60px'}}>
         {/* 좌측: 상품 이미지 */}
         <div style={imageSectionStyle}>
           <img src={product.img} alt={product.name} style={productImageStyle} />
         </div>
 
         {/* 우측: 상품 정보 및 옵션 */}
-        <div style={infoSectionStyle}>
-          <div style={headerStyle}>
-            <span style={categoryStyle}>{product.category}</span>
-            <h2 style={titleStyle}>{product.name}</h2>
-            <p style={priceStyle}>{product.price.toLocaleString()}원</p>
+        <div style={{...infoSectionStyle, padding: isMobile ? '0' : '20px 0'}}>
+          <div style={{...headerStyle, marginBottom: isMobile ? '20px' : '30px'}}>
+            <span style={{...categoryStyle, fontSize: isMobile ? '12px' : '14px'}}>{product.category}</span>
+            <h2 style={{...titleStyle, fontSize: isMobile ? '24px' : '36px', margin: isMobile ? '10px 0' : '15px 0'}}>{product.name}</h2>
+            <p style={{...priceStyle, fontSize: isMobile ? '22px' : '28px'}}>{product.price.toLocaleString()}원</p>
             {product.inventory !== undefined && (
-              <p style={{ fontSize: '14px', color: product.inventory <= 5 ? '#EF4444' : '#64748B', marginTop: '5px', fontWeight: 'bold' }}>
+              <p style={{ fontSize: '13px', color: product.inventory <= 5 ? '#EF4444' : '#64748B', marginTop: '5px', fontWeight: 'bold' }}>
                 {product.inventory > 0 ? `재고: ${product.inventory}개 남음` : '재고 없음'}
               </p>
             )}
           </div>
 
-          <div style={dividerStyle} />
+          <div style={{...dividerStyle, margin: isMobile ? '20px 0' : '30px 0'}} />
 
-          <div style={descriptionSectionStyle}>
-            <p style={descriptionStyle}>{product.description}</p>
+          <div style={{...descriptionSectionStyle, marginBottom: isMobile ? '20px' : '30px'}}>
+            <p style={{...descriptionStyle, fontSize: isMobile ? '14px' : '16px'}}>{product.description}</p>
           </div>
 
-          <div style={dividerStyle} />
+          <div style={{...dividerStyle, margin: isMobile ? '20px 0' : '30px 0'}} />
 
           {/* 수량 선택기 */}
-          <div style={optionSectionStyle}>
+          <div style={{...optionSectionStyle, marginBottom: isMobile ? '20px' : '30px'}}>
             <h4 style={optionTitleStyle}>수량 선택</h4>
             <div style={quantitySelectorStyle}>
               <button style={quantityBtnStyle} onClick={decreaseQuantity}>-</button>
@@ -62,24 +71,24 @@ function ProductDetail({ product, addToCart, setPage }) {
             </div>
           </div>
 
-          <div style={dividerStyle} />
+          <div style={{...dividerStyle, margin: isMobile ? '20px 0' : '30px 0'}} />
 
           {/* 총 금액 */}
-          <div style={totalPriceSectionStyle}>
-            <span style={totalLabelStyle}>총 상품 금액</span>
-            <span style={totalValueStyle}>{totalPrice.toLocaleString()}원</span>
+          <div style={{...totalPriceSectionStyle, marginBottom: isMobile ? '30px' : '40px'}}>
+            <span style={{...totalLabelStyle, fontSize: isMobile ? '16px' : '18px'}}>총 상품 금액</span>
+            <span style={{...totalValueStyle, fontSize: isMobile ? '24px' : '32px'}}>{totalPrice.toLocaleString()}원</span>
           </div>
 
           {/* 액션 버튼 */}
-          <div style={buttonGroupStyle}>
+          <div style={{...buttonGroupStyle, gridTemplateColumns: isMobile ? '1fr' : '1fr 1.5fr'}}>
             <button 
-              style={cartButtonStyle} 
+              style={{...cartButtonStyle, padding: isMobile ? '15px' : '18px', fontSize: isMobile ? '15px' : '16px'}} 
               onClick={handleAddToCart}
             >
               장바구니 담기
             </button>
             <button 
-              style={buyButtonStyle} 
+              style={{...buyButtonStyle, padding: isMobile ? '15px' : '18px', fontSize: isMobile ? '15px' : '16px'}} 
               onClick={handleBuyNow}
             >
               {isSoldOut ? '품절된 상품입니다' : '바로 구매하기'}

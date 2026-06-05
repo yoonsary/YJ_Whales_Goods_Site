@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 
 function Order({ cart, clearCart, setPage, user, showAlert }) {
@@ -9,6 +9,16 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
     depositorName: '',
     memo: ''
   });
+
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -105,36 +115,36 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
   };
 
   return (
-    <div style={pageWrapperStyle}>
-      <div style={splitLayoutContainerStyle}>
+    <div style={{...pageWrapperStyle, margin: isMobile ? '20px auto' : '40px auto'}}>
+      <div style={{...splitLayoutContainerStyle, gridTemplateColumns: isMobile ? '1fr' : '1fr 1.2fr', gap: isMobile ? '20px' : '40px'}}>
         
         {/* 왼쪽: 주문 상품 요약 */}
-        <div style={leftSectionStyle}>
-          <h3 style={sectionTitleStyle}>주문 상품 정보</h3>
+        <div style={{...leftSectionStyle, padding: isMobile ? '20px' : '30px'}}>
+          <h3 style={{...sectionTitleStyle, fontSize: isMobile ? '18px' : '20px'}}>주문 상품 정보</h3>
           <div style={cartListStyle}>
             {cart.map((item, idx) => (
               <div key={idx} style={cartItemRowStyle}>
                 <img src={item.product.img} alt={item.product.name} style={itemThumbStyle} />
                 <div style={{ flex: 1 }}>
-                  <div style={itemNameStyle}>{item.product.name}</div>
+                  <div style={{...itemNameStyle, fontSize: isMobile ? '13px' : '14px'}}>{item.product.name}</div>
                   <div style={itemQtyStyle}>수량: {item.quantity}개</div>
                 </div>
-                <div style={itemPriceStyle}>{(item.product.price * item.quantity).toLocaleString()}원</div>
+                <div style={{...itemPriceStyle, fontSize: isMobile ? '14px' : '16px'}}>{(item.product.price * item.quantity).toLocaleString()}원</div>
               </div>
             ))}
           </div>
-          <div style={totalAmountBoxStyle}>
+          <div style={{...totalAmountBoxStyle, fontSize: isMobile ? '16px' : '18px'}}>
             <span>총 결제 금액</span>
-            <span style={totalPriceTextStyle}>{calculateTotal().toLocaleString()}원</span>
+            <span style={{...totalPriceTextStyle, fontSize: isMobile ? '20px' : '24px'}}>{calculateTotal().toLocaleString()}원</span>
           </div>
 
-          <div style={paymentGuideStyle}>
-            <h4 style={{ margin: '0 0 10px 0', color: '#0A2540' }}>입금 계좌 안내</h4>
-            <div style={accountInfoStyle}>
+          <div style={{...paymentGuideStyle, padding: isMobile ? '15px' : '20px'}}>
+            <h4 style={{ margin: '0 0 10px 0', color: '#0A2540', fontSize: isMobile ? '15px' : '16px' }}>입금 계좌 안내</h4>
+            <div style={{...accountInfoStyle, fontSize: isMobile ? '13px' : '15px'}}>
               <strong>우리은행 1002-xxx-xxxxxx</strong><br/>
               <span>예금주: 홍길동 (양주 웨일즈)</span>
             </div>
-            <p style={{ fontSize: '12px', color: '#64748B', marginTop: '10px' }}>
+            <p style={{ fontSize: '11px', color: '#64748B', marginTop: '10px' }}>
               * 반드시 입금자명을 정확히 기재해 주세요.<br/>
               * 주문 후 24시간 이내 미입금 시 자동 취소될 수 있습니다.
             </p>
@@ -142,23 +152,23 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
         </div>
 
         {/* 오른쪽: 주문자 정보 입력 */}
-        <div style={rightSectionStyle}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
-            <h3 style={{ ...sectionTitleStyle, margin: 0 }}>주문자 정보 입력</h3>
+        <div style={{...rightSectionStyle, padding: isMobile ? '20px' : '30px'}}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isMobile ? '20px' : '30px' }}>
+            <h3 style={{ ...sectionTitleStyle, margin: 0, fontSize: isMobile ? '18px' : '20px' }}>주문자 정보 입력</h3>
             <div style={orderTypeBadgeStyle(user)}>
-              {user ? '회원 주문' : '비회원 주문'}
+              {user ? '회원' : '비회원'}
             </div>
           </div>
 
           <form onSubmit={handleSubmit} style={formStyle}>
-            <div style={formRowStyle}>
+            <div style={{...formRowStyle, flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '20px' : '15px'}}>
               <div style={{ flex: 1 }}>
                 <label style={labelStyle}>주문자 성함 (실명)</label>
                 <input type="text" name="buyerName" value={formData.buyerName} onChange={handleChange} required style={inputStyle} placeholder="성함을 입력하세요" />
               </div>
               <div style={{ flex: 1 }}>
                 <label style={labelStyle}>입금자 성함</label>
-                <input type="text" name="depositorName" value={formData.depositorName} onChange={handleChange} style={inputStyle} placeholder="미입력 시 주문자와 동일" />
+                <input type="text" name="depositorName" value={formData.depositorName} onChange={handleChange} style={inputStyle} placeholder="미입력 시 동일" />
               </div>
             </div>
 
@@ -177,8 +187,8 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
               <textarea name="memo" value={formData.memo} onChange={handleChange} style={{...inputStyle, height: '80px', resize: 'none'}} placeholder="메모가 필요하시면 적어주세요" />
             </div>
 
-            <button type="submit" style={submitBtnStyle}>
-              결제 및 주문서 제출하기
+            <button type="submit" style={{...submitBtnStyle, padding: isMobile ? '15px' : '18px', fontSize: isMobile ? '16px' : '18px'}}>
+              주문서 제출하기
             </button>
           </form>
         </div>

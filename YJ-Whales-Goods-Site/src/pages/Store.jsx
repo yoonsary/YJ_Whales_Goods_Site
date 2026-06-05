@@ -1,8 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 function Store({ setPage, products, addToCart, showAlert }) {
   const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'list'
   const [filter, setFilter] = useState('all');     // 'all' or 'on_sale'
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 768;
 
   const filteredProducts = products.filter(p => {
     if (filter === 'on_sale') return p.status === 'on_sale';
@@ -19,29 +28,26 @@ function Store({ setPage, products, addToCart, showAlert }) {
     e.stopPropagation(); // 카드 클릭 이벤트 전파 방지
     const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
     
-    // 품절인 경우에도 addToCart를 호출하여 토스트 알림을 띄우고, 페이지 이동은 막음
     if (isSoldOut) {
       addToCart(product, 1);
       return;
     }
     
-    // addToCart는 App.jsx에서 props로 내려줘야 함 (현재는 products만 있음)
-    // App.jsx를 확인해보니 Store에 addToCart를 안 내려주고 있었음.
     addToCart(product, 1);
     setPage('checkout');
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 20px' }}>
-      <header style={headerStyle}>
+    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: isMobile ? '20px 15px' : '40px 20px' }}>
+      <header style={{...headerStyle, marginBottom: isMobile ? '20px' : '40px', paddingBottom: isMobile ? '20px' : '30px'}}>
         <div>
-          <h2 style={{ fontSize: '32px', fontWeight: '900', margin: 0, color: '#0A2540' }}>스토어</h2>
-          <p style={{ color: '#64748B', marginTop: '8px' }}>YJ Whales의 모든 공식 굿즈를 한눈에 확인하세요.</p>
+          <h2 style={{ fontSize: isMobile ? '24px' : '32px', fontWeight: '900', margin: 0, color: '#0A2540' }}>스토어</h2>
+          <p style={{ color: '#64748B', marginTop: '8px', fontSize: isMobile ? '13px' : '16px' }}>YJ Whales의 모든 공식 굿즈를 한눈에 확인하세요.</p>
         </div>
       </header>
 
       {/* 필터 및 뷰 토글 바 */}
-      <div style={toolbarStyle}>
+      <div style={{...toolbarStyle, flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '15px' : '0'}}>
         <div style={filterGroupStyle}>
           <button 
             style={filter === 'all' ? activeFilterStyle : inactiveFilterStyle} 
@@ -57,45 +63,45 @@ function Store({ setPage, products, addToCart, showAlert }) {
           </button>
         </div>
 
-        <div style={viewToggleGroupStyle}>
+        <div style={{...viewToggleGroupStyle, width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'center' : 'flex-start'}}>
           <button 
-            style={viewMode === 'grid' ? activeViewBtnStyle : inactiveViewBtnStyle}
+            style={{...viewMode === 'grid' ? activeViewBtnStyle : inactiveViewBtnStyle, flex: isMobile ? 1 : 'none'}}
             onClick={() => setViewMode('grid')}
             title="그리드 뷰"
           >
-            田
+            {isMobile ? '그리드 뷰' : '田'}
           </button>
           <button 
-            style={viewMode === 'list' ? activeViewBtnStyle : inactiveViewBtnStyle}
+            style={{...viewMode === 'list' ? activeViewBtnStyle : inactiveViewBtnStyle, flex: isMobile ? 1 : 'none'}}
             onClick={() => setViewMode('list')}
             title="리스트 뷰"
           >
-            目
+            {isMobile ? '리스트 뷰' : '目'}
           </button>
         </div>
       </div>
 
       {/* 상품 리스트 영역 */}
       {viewMode === 'grid' ? (
-        <div style={gridContainerStyle}>
+        <div style={{...gridContainerStyle, gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(260px, 1fr))', gap: isMobile ? '15px' : '30px'}}>
           {filteredProducts.map(product => {
             const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
             return (
               <div key={product.id} style={gridCardStyle} onClick={() => handleProductClick(product.id)}>
                 <div style={gridImageWrapperStyle}>
                   <img src={product.img} alt={product.name} style={gridImageStyle} />
-                  {isSoldOut && <div style={soldOutOverlayStyle}>품절</div>}
+                  {isSoldOut && <div style={{...soldOutOverlayStyle, fontSize: isMobile ? '14px' : '20px'}}>품절</div>}
                 </div>
-                <div style={gridInfoStyle}>
+                <div style={{...gridInfoStyle, padding: isMobile ? '12px' : '20px'}}>
                   <span style={categoryTagStyle}>{product.category}</span>
-                  <h4 style={productNameStyle}>{product.name}</h4>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-                    <p style={productPriceStyle}>{formatPrice(product.price)}</p>
+                  <h4 style={{...productNameStyle, fontSize: isMobile ? '14px' : '16px', height: isMobile ? '40px' : '44px'}}>{product.name}</h4>
+                  <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', marginTop: '10px', gap: isMobile ? '8px' : '0' }}>
+                    <p style={{...productPriceStyle, fontSize: isMobile ? '15px' : '18px', margin: 0}}>{formatPrice(product.price)}</p>
                     <button 
-                      style={orderNowBtnStyle(isSoldOut)}
+                      style={{...orderNowBtnStyle(isSoldOut), width: isMobile ? '100%' : 'auto', padding: isMobile ? '6px 10px' : '8px 16px'}}
                       onClick={(e) => handleOrderNow(e, product)}
                     >
-                      주문하기
+                      주문
                     </button>
                   </div>
                 </div>
@@ -108,20 +114,22 @@ function Store({ setPage, products, addToCart, showAlert }) {
           {filteredProducts.map(product => {
             const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
             return (
-              <div key={product.id} style={listRowStyle} onClick={() => handleProductClick(product.id)}>
-                <img src={product.img} alt={product.name} style={listImageStyle} />
+              <div key={product.id} style={{...listRowStyle, padding: isMobile ? '10px' : '15px 25px'}} onClick={() => handleProductClick(product.id)}>
+                <img src={product.img} alt={product.name} style={{...listImageStyle, width: isMobile ? '60px' : '80px', height: isMobile ? '60px' : '80px'}} />
                 <div style={listInfoStyle}>
-                  <span style={categoryTagStyle}>{product.category}</span>
-                  <h4 style={listProductNameStyle}>{product.name}</h4>
+                  <span style={{...categoryTagStyle, fontSize: '9px'}}>{product.category}</span>
+                  <h4 style={{...listProductNameStyle, fontSize: isMobile ? '14px' : '16px'}}>{product.name}</h4>
                 </div>
-                <div style={listPriceActionStyle}>
-                  <p style={productPriceStyle}>{formatPrice(product.price)}</p>
-                  <button 
-                    style={orderNowBtnStyle(isSoldOut)}
-                    onClick={(e) => handleOrderNow(e, product)}
-                  >
-                    즉시 주문
-                  </button>
+                <div style={{...listPriceActionStyle, flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '5px' : '30px', alignItems: isMobile ? 'flex-end' : 'center'}}>
+                  <p style={{...productPriceStyle, fontSize: isMobile ? '14px' : '18px', margin: 0}}>{formatPrice(product.price)}</p>
+                  {!isMobile && (
+                    <button 
+                      style={orderNowBtnStyle(isSoldOut)}
+                      onClick={(e) => handleOrderNow(e, product)}
+                    >
+                      즉시 주문
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -164,7 +172,8 @@ const filterBaseStyle = {
   fontWeight: '600',
   cursor: 'pointer',
   transition: 'all 0.2s',
-  border: '1px solid #E2E8F0',
+  borderWidth: '1px',
+  borderStyle: 'solid',
 };
 
 const activeFilterStyle = {
@@ -178,6 +187,7 @@ const inactiveFilterStyle = {
   ...filterBaseStyle,
   background: '#FFFFFF',
   color: '#64748B',
+  borderColor: '#E2E8F0',
 };
 
 const viewToggleGroupStyle = {
