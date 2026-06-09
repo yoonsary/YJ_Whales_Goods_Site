@@ -141,8 +141,8 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
           <div style={{...paymentGuideStyle, padding: isMobile ? '15px' : '20px'}}>
             <h4 style={{ margin: '0 0 10px 0', color: '#0A2540', fontSize: isMobile ? '15px' : '16px' }}>입금 계좌 안내</h4>
             <div style={{...accountInfoStyle, fontSize: isMobile ? '13px' : '15px'}}>
-              <strong>우리은행 1002-xxx-xxxxxx</strong><br/>
-              <span>예금주: 홍길동 (양주 웨일즈)</span>
+              <strong>토스뱅크 1002-5211-4045</strong><br/>
+              <span>예금주: 하형석 (모임통장)</span>
             </div>
             <p style={{ fontSize: '11px', color: '#64748B', marginTop: '10px' }}>
               * 반드시 입금자명을 정확히 기재해 주세요.<br/>

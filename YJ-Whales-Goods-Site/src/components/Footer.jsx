@@ -50,7 +50,6 @@ function Footer({ setPage }) {
           <h4 style={sectionTitleStyle}>CONTACT</h4>
           <p style={contactTextStyle}>
             Whales Esports<br />
-            경상북도 김천시 평화순환길 250-9<br />
             대표자: 하형석<br />
             이메일: ssjin3000@gmail.com<br />
           </p>
