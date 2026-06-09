@@ -140,6 +140,7 @@ const mobileDrawerStyle = {
   flexDirection: 'column',
   gap: '20px',
   borderTop: '1px solid rgba(255,255,255,0.1)',
+  boxSizing: 'border-box', // [추가] 패딩 때문에 너비가 100%를 넘지 않도록 설정
 };
 
 const mobileMenuLinksStyle = {

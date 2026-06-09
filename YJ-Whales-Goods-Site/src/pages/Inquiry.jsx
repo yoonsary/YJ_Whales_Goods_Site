@@ -215,8 +215,8 @@ function Inquiry({ user, showAlert }) {
                       <>
                         <div style={statusInfoTitleStyle}>입금 안내</div>
                         <div style={statusInfoContentStyle}>
-                          <strong>우리은행 1002-xxx-xxxxxx</strong><br/>
-                          <span>예금주: 홍길동 (양주 웨일즈)</span>
+                          <strong>토스뱅크 1002-5211-4045</strong><br/>
+                          <span>예금주: 하형석 (모임 통장)</span>
                         </div>
                       </>
                     )}
