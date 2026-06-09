@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabase';
 
 const ITEMS_PER_PAGE = 10;
@@ -15,6 +15,8 @@ function Inquiry({ user, showAlert }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedOrderId, setExpandedOrderId] = useState(null);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  
+  const resultsRef = useRef(null);
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -66,6 +68,11 @@ function Inquiry({ user, showAlert }) {
 
       if (error) throw error;
       setOrders(data || []);
+      
+      // 결과 섹션으로 자동 스크롤
+      setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
     } catch (error) {
       console.error("Error fetching guest orders:", error);
       showAlert('주문 내역을 가져오는데 실패했습니다.', '오류');
@@ -303,8 +310,8 @@ function Inquiry({ user, showAlert }) {
                               <>
                                 <div style={statusInfoTitleStyle}>입금 안내</div>
                                 <div style={statusInfoContentStyle}>
-                                  <strong>우리은행 1002-xxx-xxxxxx</strong><br/>
-                                  <span>예금주: 홍길동 (양주 웨일즈)</span><br/>
+                                  <strong>토스뱅크 1002-5211-4045</strong><br/>
+                                  <span>예금주: 하형석 (모임 통장)</span><br/>
                                   <span style={{ fontSize: '12px', color: '#92400E', marginTop: '5px', display: 'block' }}>
                                     * 주문자명 또는 입금자명으로 정확히 입금해주세요.
                                   </span>
@@ -333,7 +340,7 @@ function Inquiry({ user, showAlert }) {
 
                           {order.memo && (
                             <div style={expandedMemoStyle}>
-                              <strong>📝 메모:</strong> {order.memo}
+                              <strong>메모:</strong> {order.memo}
                             </div>
                           )}
                         </div>
@@ -416,7 +423,7 @@ function Inquiry({ user, showAlert }) {
           </div>
 
           {hasSearched && (
-            <div style={{ marginTop: isMobile ? '30px' : '50px', width: '100%' }}>
+            <div ref={resultsRef} style={{ marginTop: isMobile ? '30px' : '50px', width: '100%' }}>
               <h4 style={listTitleStyle}>조회 결과</h4>
               {renderOrderTable()}
             </div>
