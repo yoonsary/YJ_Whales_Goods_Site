@@ -72,6 +72,39 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
 
       if (error) throw error;
 
+      // 디스코드 알림 전송
+      try {
+        const webhookUrl = 'https://discord.com/api/webhooks/1513757903515816098/FMudlWXZYSrZaKy6nr7gEeCI3V1i8yoduRKHrwbo9HF6qnDhutQROmEPn_v2nqfUGFNx';
+        const message = {
+          content: "🔔 **새로운 주문이 접수되었습니다!**",
+          embeds: [{
+            title: `주문 번호: ${orderNo}`,
+            color: 5814783, // 파란색 계열
+            fields: [
+              { name: "주문자", value: formData.buyerName, inline: true },
+              { name: "연락처", value: formData.phone, inline: true },
+              { name: "입금자명", value: finalDepositor, inline: true },
+              { name: "결제 금액", value: `${totalAmount.toLocaleString()}원`, inline: true },
+              { name: "주문 상품", value: itemsSummary },
+              { name: "메모", value: formData.memo || "없음" }
+            ],
+            footer: {
+              text: "YJ Whales Goods Shop"
+            },
+            timestamp: new Date().toISOString()
+          }]
+        };
+
+        await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(message)
+        });
+      } catch (webhookErr) {
+        console.error("디스코드 알림 전송 실패:", webhookErr);
+        // 알림 전송 실패가 주문 완료 프로세스에 영향을 주지 않도록 함
+      }
+
       // 재고 차감 및 자동 품절 처리
       for (const item of cart) {
         try {
