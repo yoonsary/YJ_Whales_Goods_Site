@@ -3,9 +3,13 @@ import React, { useState, useEffect } from 'react';
 const BANNERS = [
   {
     id: 1,
-    title: "배너 공사 중",
-    sub: "더욱 멋진 상품들로 곧 찾아뵙겠습니다.",
-    img: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=2069&auto=format&fit=crop",
+    title: "시즌 11 YJ Whales 패키지",
+    sub: "이터널리턴 상점에서 만나보세요",
+    img: "https://xzkrnqlkgkbonfkmzgry.supabase.co/storage/v1/object/public/product-images/banner%20package.png",
+    link: "store",
+    clickable: false,
+    size: "contain", // 이미지 전체가 다 보이게 함
+    position: "left center" // 오른쪽 정렬
   }
 ];
 
@@ -56,6 +60,12 @@ function Home({ setPage, products = [], addToCart }) {
     setCurrentSlide((prev) => (prev - 1 + BANNERS.length) % BANNERS.length);
   };
 
+  const handleBannerClick = (banner) => {
+    if (banner.clickable && banner.link) {
+      setPage(banner.link);
+    }
+  };
+
   const NEW_PRODUCTS = products.filter(p => p.is_new);
   const maxIndex = Math.max(0, NEW_PRODUCTS.length - itemsPerPage);
 
@@ -71,14 +81,16 @@ function Home({ setPage, products = [], addToCart }) {
     <div style={{ background: '#FFFFFF' }}>
       
       {/* 캐러셀 히어로 배너 */}
-      <div style={{...carouselContainerStyle, height: isMobile ? '300px' : '450px'}}>
-        <div style={{...carouselInnerStyle, width: isMobile ? '100%' : '94%', borderRadius: isMobile ? '0' : '24px'}}>
+      <div style={carouselContainerStyle}>
+        <div style={{...carouselInnerStyle, borderRadius: isMobile ? '0' : '24px'}}>
           {BANNERS.map((banner, index) => (
             <div 
               key={banner.id} 
               style={{
                 ...heroContainerStyle,
                 backgroundImage: `linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.4)), url(${banner.img})`,
+                backgroundSize: banner.size || 'cover',
+                backgroundPosition: banner.position || 'center',
                 opacity: index === currentSlide ? 1 : 0,
                 visibility: index === currentSlide ? 'visible' : 'hidden',
                 transform: `scale(${index === currentSlide ? 1 : 0.95})`,
@@ -86,15 +98,15 @@ function Home({ setPage, products = [], addToCart }) {
                 position: 'absolute',
                 borderRadius: isMobile ? '0' : '24px',
                 overflow: 'hidden',
-                cursor: 'pointer'
+                cursor: banner.clickable ? 'pointer' : 'default'
               }}
-              onClick={() => setPage('store')}
+              onClick={() => handleBannerClick(banner)}
             >
               <div style={{...heroContentStyle, textAlign: isMobile ? 'center' : 'left'}}>
-                <span style={heroTagStyle}>2026 OFFICIAL MERCH</span>
+                <span style={heroTagStyle}>OFFICIAL MERCH</span>
                 <h1 style={{...heroTitleStyle, fontSize: isMobile ? '28px' : '48px'}}>{banner.title}</h1>
                 <p style={{...heroSubTitleStyle, fontSize: isMobile ? '14px' : '18px', marginBottom: isMobile ? '20px' : '30px'}}>{banner.sub}</p>
-                <button style={{...heroBtnStyle, padding: isMobile ? '12px 30px' : '15px 40px', fontSize: isMobile ? '14px' : '16px'}}>지금 구매하기</button>
+                {banner.clickable && <button style={{...heroBtnStyle, padding: isMobile ? '12px 30px' : '15px 40px', fontSize: isMobile ? '14px' : '16px'}}>지금 구매하기</button>}
               </div>
             </div>
           ))}
@@ -209,24 +221,26 @@ const orderNowBtnStyle = (isSoldOut) => ({
 
 const carouselContainerStyle = {
   width: '100%',
-  height: '450px',
   position: 'relative',
   overflow: 'hidden',
   background: '#FFF',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  padding: '10px 0',
+  padding: '20px 0',
 };
 
 const carouselInnerStyle = {
-  width: '94%',
-  height: '100%',
+  width: 'calc(100% - 40px)',
+  maxWidth: '1200px',
+  aspectRatio: '1200 / 450', // 가로세로 비율 고정 (1200x450 비율 유지)
   position: 'relative',
   borderRadius: '24px',
   overflow: 'hidden',
   boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.2)',
+  margin: '0 20px',
 };
+
 
 const prevBtnStyle = {
   position: 'absolute',
