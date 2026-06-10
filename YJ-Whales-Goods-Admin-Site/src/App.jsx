@@ -14,12 +14,14 @@ function App() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [events, setEvents] = useState([]);
   
   // 검색 및 페이지네이션 상태
   const [searchQuery, setSearchQuery] = useState(''); // 주문자 검색용
   const [productSearchQuery, setProductSearchQuery] = useState(''); // 상품명 검색용
   const [productsPage, setProductsPage] = useState(1);
   const [ordersPage, setOrdersPage] = useState(1);
+  const [eventsPage, setEventsPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
@@ -27,6 +29,15 @@ function App() {
   const [newCategoryName, setNewCategoryName] = useState('');
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showProductModal, setShowProductModal] = useState(false);
+  const [showEventModal, setShowEventModal] = useState(false);
+  
+  // Form state
+  const [eventFormData, setEventFormData] = useState({
+    name: '',
+    date: '',
+    location: '',
+    is_active: true
+  });
   
   // 모달 상태 관리
   const [modal, setModal] = useState({ 
@@ -77,19 +88,33 @@ function App() {
     fetchInitialData();
   }, []);
 
-  // 탭 전환 시 최신 데이터 자동 동기화
   useEffect(() => {
     if (activeTab === 'orders') {
       fetchOrders();
     } else if (activeTab === 'products') {
       fetchProducts();
+    } else if (activeTab === 'events') {
+      fetchEvents();
     }
   }, [activeTab]);
 
   const fetchInitialData = async () => {
     setLoading(true);
-    await Promise.all([fetchProducts(), fetchCategories(), fetchOrders()]);
+    await Promise.all([fetchProducts(), fetchCategories(), fetchOrders(), fetchEvents()]);
     setLoading(false);
+  };
+
+  const fetchEvents = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('events')
+        .select('*')
+        .order('date', { ascending: true });
+      if (error) throw error;
+      setEvents(data || []);
+    } catch (error) {
+      console.error("Error fetching events:", error);
+    }
   };
 
   const fetchProducts = async () => {
@@ -425,6 +450,67 @@ function App() {
     setShowProductModal(true);
   };
 
+  const handleSubmitEvent = async (e) => {
+    e.preventDefault();
+    try {
+      if (editingId) {
+        const { error } = await supabase
+          .from('events')
+          .update(eventFormData)
+          .eq('id', editingId);
+        if (error) throw error;
+        showAlert('행사 일정이 수정되었습니다.');
+      } else {
+        const { error } = await supabase
+          .from('events')
+          .insert([eventFormData]);
+        if (error) throw error;
+        showAlert('새 행사 일정이 등록되었습니다.');
+      }
+      resetEventForm();
+      fetchEvents();
+      setShowEventModal(false);
+    } catch (error) {
+      console.error("Error saving event:", error);
+      showAlert('행사 저장에 실패했습니다.', '오류');
+    }
+  };
+
+  const resetEventForm = () => {
+    setEventFormData({
+      name: '',
+      date: '',
+      location: '',
+      is_active: true
+    });
+    setEditingId(null);
+  };
+
+  const handleEditEvent = (event) => {
+    setEditingId(event.id);
+    setEventFormData({
+      name: event.name,
+      date: event.date,
+      location: event.location || '',
+      is_active: event.is_active
+    });
+    setShowEventModal(true);
+  };
+
+  const handleDeleteEvent = async (id) => {
+    showConfirm('행사 일정을 삭제하시겠습니까?', async () => {
+      try {
+        const { error } = await supabase.from('events').delete().eq('id', id);
+        if (error) throw error;
+        fetchEvents();
+        showAlert('삭제되었습니다.');
+      } catch (error) {
+        console.error("Error deleting event:", error);
+        showAlert('삭제에 실패했습니다.', '오류');
+      }
+    });
+  };
+
   const openRegisterModal = () => {
     resetForm();
     setShowProductModal(true);
@@ -453,6 +539,7 @@ function App() {
       {/* 탭 메뉴 */}
       <div style={tabContainerStyle}>
         <button onClick={() => setActiveTab('products')} style={activeTab === 'products' ? activeTabStyle : tabStyle}>상품 관리</button>
+        <button onClick={() => setActiveTab('events')} style={activeTab === 'events' ? activeTabStyle : tabStyle}>행사 일정 관리</button>
         <button onClick={() => setActiveTab('orders')} style={activeTab === 'orders' ? activeTabStyle : tabStyle}>주문 확인</button>
       </div>
 
@@ -564,6 +651,43 @@ function App() {
         </div>
       )}
 
+      {/* 행사 등록/수정 모달 */}
+      {showEventModal && (
+        <div style={modalOverlayStyle} onClick={() => setShowEventModal(false)}>
+          <div style={{ ...modalContentStyle, maxWidth: '500px' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h2 style={{ ...sectionTitleStyle, marginBottom: 0, border: 'none' }}>{editingId ? '행사 일정 수정' : '새 행사 등록'}</h2>
+              <button onClick={() => setShowEventModal(false)} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            
+            <form onSubmit={handleSubmitEvent} style={formStyle}>
+              <div style={formGroupStyle}>
+                <label style={labelStyle}>행사 명칭</label>
+                <input style={inputStyle} type="text" value={eventFormData.name} onChange={(e) => setEventFormData({...eventFormData, name: e.target.value})} placeholder="예: 7월 서코, 코믹월드 등" required />
+              </div>
+              <div style={formGroupStyle}>
+                <label style={labelStyle}>행사 날짜</label>
+                <input style={inputStyle} type="text" value={eventFormData.date} onChange={(e) => setEventFormData({...eventFormData, date: e.target.value})} placeholder="예: 2024-07-20 (토)" required />
+              </div>
+              <div style={formGroupStyle}>
+                <label style={labelStyle}>장소</label>
+                <input style={inputStyle} type="text" value={eventFormData.location} onChange={(e) => setEventFormData({...eventFormData, location: e.target.value})} placeholder="예: 킨텍스 제2전시장" />
+              </div>
+              <div style={formGroupStyle}>
+                <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={eventFormData.is_active} onChange={(e) => setEventFormData({...eventFormData, is_active: e.target.checked})} style={{ width: '18px', height: '18px' }} />
+                  활성화 (주문 시 선택 가능)
+                </label>
+              </div>
+              <div style={{ ...buttonGroupStyle, justifyContent: 'center' }}>
+                <button type="button" onClick={() => setShowEventModal(false)} style={cancelButtonStyle}>닫기</button>
+                <button type="submit" style={{ ...submitButtonStyle, maxWidth: '200px' }}>{editingId ? '수정 완료' : '행사 등록'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'products' ? (
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
@@ -607,6 +731,51 @@ function App() {
             </>
           )}
         </section>
+      ) : activeTab === 'events' ? (
+        <section style={listSectionStyle}>
+          <div style={sectionHeaderStyle}>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>행사 일정 관리</h2>
+            <button onClick={() => { resetEventForm(); setShowEventModal(true); }} style={smallRegisterBtnStyle}>+ 새 행사 등록</button>
+          </div>
+          {loading ? <p>로딩 중...</p> : events.length === 0 ? <p style={emptyMsgStyle}>등록된 행사 일정이 없습니다.</p> : (
+            <>
+              <div style={tableWrapperStyle}>
+                <table style={tableStyle}>
+                  <thead>
+                    <tr style={tableHeaderRowStyle}>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>행사명</th>
+                      <th style={{ ...thStyle, width: '180px' }}>날짜</th>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>장소</th>
+                      <th style={{ ...thStyle, width: '120px' }}>상태</th>
+                      <th style={{ ...thStyle, width: '150px' }}>관리</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {events.map(event => (
+                      <tr key={event.id} style={trStyle}>
+                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold' }}>{event.name}</td>
+                        <td style={tdStyle}>{event.date}</td>
+                        <td style={{ ...tdStyle, textAlign: 'left' }}>{event.location || '-'}</td>
+                        <td style={tdStyle}>
+                          <span style={{ 
+                            padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold',
+                            background: event.is_active ? '#DCFCE7' : '#F3F4F6', color: event.is_active ? '#166534' : '#475569'
+                          }}>
+                            {event.is_active ? '활성' : '비활성'}
+                          </span>
+                        </td>
+                        <td style={tdStyle}>
+                          <button onClick={() => handleEditEvent(event)} style={editBtnStyle}>수정</button>
+                          <button onClick={() => handleDeleteEvent(event.id)} style={deleteBtnStyle}>삭제</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
       ) : (
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
@@ -623,7 +792,7 @@ function App() {
                     <tr style={tableHeaderRowStyle}>
                       <th style={{ ...thStyle, width: '160px' }}>주문번호/일자</th>
                       <th style={{ ...thStyle, width: '150px' }}>주문자/입금자</th>
-                      <th style={{ ...thStyle, textAlign: 'left' }}>상품정보</th>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>상품정보/수령행사</th>
                       <th style={{ ...thStyle, width: '120px' }}>금액</th>
                       <th style={{ ...thStyle, width: '160px' }}>상태</th>
                       <th style={{ ...thStyle, width: '180px' }}>연락처/이메일</th>
@@ -635,7 +804,13 @@ function App() {
                       <tr key={order.id} style={trStyle}>
                         <td style={tdStyle}><span style={orderNoStyle}>{order.order_no}</span><br/><span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()} {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span></td>
                         <td style={tdStyle}><div style={orderNameStyle}>{order.buyer_name}</div><div style={depositorStyle}>입금: <span>{order.depositor_name}</span></div>{order.is_member && <div style={{marginTop:'8px'}}><span style={memberBadgeStyle}>{order.discord_username}</span></div>}</td>
-                        <td style={{ ...tdStyle, textAlign: 'left' }}><div style={itemsSummaryStyle}>{order.items_summary}</div>{order.memo && <div style={memoStyle}>📝 {order.memo}</div>}</td>
+                        <td style={{ ...tdStyle, textAlign: 'left' }}>
+                          <div style={itemsSummaryStyle}>{order.items_summary}</div>
+                          <div style={{ marginTop: '8px', color: '#007BFF', fontWeight: 'bold', fontSize: '13px' }}>
+                            📍 수령: {order.pickup_event || '미지정'}
+                          </div>
+                          {order.memo && <div style={memoStyle}>📝 {order.memo}</div>}
+                        </td>
                         <td style={{ ...tdStyle, fontWeight: '900', color: '#007BFF', fontSize: '16px' }}>{order.total_amount.toLocaleString()}원</td>
                         <td style={tdStyle}><select value={order.status} onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} style={statusSelectStyle(order.status)}><option value="pending">⏳ 입금 확인중</option><option value="completed">✅ 결제 완료</option><option value="cancelled">❌ 주문 취소</option></select></td>
                         <td style={tdStyle}><span style={{ fontSize: '13px', fontWeight: '600' }}>{order.phone}</span><br/><span style={{ fontSize: '12px', color: '#64748B' }}>{order.user_email}</span></td>

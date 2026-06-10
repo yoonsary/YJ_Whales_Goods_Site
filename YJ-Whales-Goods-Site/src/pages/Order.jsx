@@ -7,16 +7,40 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
     email: user ? user.email : '',
     phone: '',
     depositorName: '',
-    memo: ''
+    memo: '',
+    pickupEvent: ''
   });
 
+  const [events, setEvents] = useState([]);
+  const [loadingEvents, setLoadingEvents] = useState(true);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
 
   useEffect(() => {
+    fetchEvents();
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  const fetchEvents = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('events')
+        .select('*')
+        .eq('is_active', true)
+        .order('date', { ascending: true });
+      
+      if (error) throw error;
+      setEvents(data || []);
+      if (data && data.length > 0) {
+        setFormData(prev => ({ ...prev, pickupEvent: `${data[0].name} (${data[0].date})` }));
+      }
+    } catch (error) {
+      console.error("Error fetching events:", error);
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
 
   const isMobile = windowWidth <= 768;
 
@@ -36,6 +60,11 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
       return;
     }
 
+    if (!formData.pickupEvent) {
+      showAlert('수령하실 행사 일정을 선택해 주세요.');
+      return;
+    }
+
     const totalAmount = calculateTotal();
     const itemsSummary = cart.map(item => item.product.name).join(', ');
     const finalDepositor = formData.depositorName.trim() || formData.buyerName;
@@ -50,6 +79,7 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
       phone: formData.phone,
       depositor_name: finalDepositor,
       items_summary: itemsSummary,
+      pickup_event: formData.pickupEvent,
       order_items: cart.map(item => ({ 
         id: item.product.id, 
         name: item.product.name, 
@@ -180,6 +210,30 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
             <div style={formGroupStyle}>
               <label style={labelStyle}>연락처</label>
               <input type="text" name="phone" value={formData.phone} onChange={handleChange} required style={inputStyle} placeholder="010-0000-0000" />
+            </div>
+
+            <div style={formGroupStyle}>
+              <label style={labelStyle}>수령하실 행사 일정 선택</label>
+              {loadingEvents ? (
+                <p style={{ fontSize: '13px', color: '#64748B' }}>일정을 불러오는 중...</p>
+              ) : events.length > 0 ? (
+                <select 
+                  name="pickupEvent" 
+                  value={formData.pickupEvent} 
+                  onChange={handleChange} 
+                  required 
+                  style={inputStyle}
+                >
+                  <option value="" disabled>수령하실 행사를 선택해 주세요</option>
+                  {events.map(event => (
+                    <option key={event.id} value={`${event.name} (${event.date})`}>
+                      {event.name} ({event.date}) {event.location ? `- ${event.location}` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p style={{ fontSize: '13px', color: '#EF4444' }}>현재 선택 가능한 행사 일정이 없습니다. 관리자에게 문의해 주세요.</p>
+              )}
             </div>
 
             <div style={formGroupStyle}>

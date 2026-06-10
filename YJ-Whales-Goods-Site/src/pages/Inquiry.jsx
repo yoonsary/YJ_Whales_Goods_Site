@@ -228,6 +228,11 @@ function Inquiry({ user, showAlert }) {
                     )}
                   </div>
 
+                  <div style={{ ...statusInfoBoxStyle('pending'), background: '#F0F9FF', border: '#E0F2FE', marginTop: '10px' }}>
+                    <div style={statusInfoTitleStyle}>📍 수령 행사 정보</div>
+                    <div style={statusInfoContentStyle}>{order.pickup_event || '미지정 (현장 수령)'}</div>
+                  </div>
+
                   {order.memo && (
                     <div style={expandedMemoStyle}>
                       <strong>📝 메모:</strong> {order.memo}
@@ -336,6 +341,11 @@ function Inquiry({ user, showAlert }) {
                                 </div>
                               </>
                             )}
+                          </div>
+
+                          <div style={{ ...statusInfoBoxStyle('pending'), background: '#F0F9FF', border: '#E0F2FE', marginTop: '15px' }}>
+                            <div style={statusInfoTitleStyle}>📍 수령 행사 정보</div>
+                            <div style={statusInfoContentStyle}>{order.pickup_event || '미지정 (현장 수령)'}</div>
                           </div>
 
                           {order.memo && (

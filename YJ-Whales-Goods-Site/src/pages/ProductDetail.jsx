@@ -1,14 +1,30 @@
 import React, { useState, useEffect } from 'react';
+import { supabase } from '../supabase';
 
 function ProductDetail({ product, addToCart, setPage }) {
   const [quantity, setQuantity] = useState(1);
+  const [events, setEvents] = useState([]);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
 
   useEffect(() => {
+    fetchEvents();
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  const fetchEvents = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('events')
+        .select('*')
+        .eq('is_active', true)
+        .order('date', { ascending: true });
+      if (!error && data) setEvents(data);
+    } catch (err) {
+      console.error("Error fetching events:", err);
+    }
+  };
 
   const isMobile = windowWidth <= 768;
 
@@ -60,6 +76,21 @@ function ProductDetail({ product, addToCart, setPage }) {
           </div>
 
           <div style={{...dividerStyle, margin: isMobile ? '20px 0' : '30px 0'}} />
+
+          {/* 행사 안내 추가 */}
+          {events.length > 0 && (
+            <div style={{ marginBottom: '30px' }}>
+              <h4 style={{ ...optionTitleStyle, color: '#007BFF' }}>📍 현장 수령 가능 행사</h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {events.map(event => (
+                  <div key={event.id} style={{ fontSize: '14px', background: '#F0F9FF', padding: '10px 15px', borderRadius: '10px', border: '1px solid #CFE2FF' }}>
+                    <strong>{event.name}</strong> - {event.date}
+                    {event.location && <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>{event.location}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* 수량 선택기 */}
           <div style={{...optionSectionStyle, marginBottom: isMobile ? '20px' : '30px'}}>
