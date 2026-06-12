@@ -1050,7 +1050,7 @@ function App() {
                   <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#F8FAFC' }}>
                     <tr>
                       <th style={{ ...thStyle, fontSize: '13px', padding: '12px' }}>일자</th>
-                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'left' }}>주문자</th>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'left' }}>주문자 / 판매내용</th>
                       <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'right' }}>금액</th>
                     </tr>
                   </thead>
@@ -1061,7 +1061,10 @@ function App() {
                       orders.filter(o => o.status === 'completed' && o.created_at >= `${revenueDateRange.start}T00:00:00Z` && o.created_at <= `${revenueDateRange.end}T23:59:59Z`).map(o => (
                         <tr key={o.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                           <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }}>{new Date(o.created_at).toLocaleDateString()}</td>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>{o.buyer_name}</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>
+                            <div style={{ fontWeight: 'bold' }}>{o.buyer_name}</div>
+                            <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>{getShortSummary(o.order_items, o.items_summary)}</div>
+                          </td>
                           <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }}>{o.total_amount.toLocaleString()}원</td>
                         </tr>
                       ))
@@ -1091,7 +1094,7 @@ function App() {
                         <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                           <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }}>{new Date(s.created_at).toLocaleDateString()}</td>
                           <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>
-                            <div style={{ fontSize: '12px', color: '#64748B' }}>{s.items_summary}</div>
+                            <div style={{ fontWeight: 'bold' }}>{getShortSummary(s.sale_items, s.items_summary)}</div>
                           </td>
                           <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }}>{(s.total_amount || 0).toLocaleString()}원</td>
                         </tr>
