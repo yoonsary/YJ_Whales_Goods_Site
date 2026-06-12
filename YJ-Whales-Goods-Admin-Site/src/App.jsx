@@ -568,30 +568,6 @@ function App() {
         </div>
       )}
 
-      {/* 카테고리 관리 모달 */}
-      {showCategoryModal && (
-        <div style={modalOverlayStyle} onClick={() => setShowCategoryModal(false)}>
-          <div style={modalContentStyle} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <h3 style={{ margin: 0 }}>카테고리 선택 및 관리</h3>
-              <button onClick={() => setShowCategoryModal(false)} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
-            </div>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
-              <input style={{ ...inputStyle, flex: 1 }} type="text" placeholder="새 카테고리 추가" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} />
-              <button onClick={handleAddCategory} style={{ ...seedBtnStyle, marginBottom: 0 }}>추가</button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
-              {categories.map(cat => (
-                <div key={cat.id} onClick={() => selectCategory(cat.name)} style={{ ...catRowStyle, background: formData.category === cat.name ? '#EFF6FF' : '#F8FAFC', border: formData.category === cat.name ? '2px solid #3B82F6' : '1px solid #E2E8F0' }}>
-                  <span style={{ fontWeight: '600', color: formData.category === cat.name ? '#1D4ED8' : '#334155' }}>{cat.name}</span>
-                  <button onClick={(e) => handleDeleteCategory(e, cat.id, cat.name)} style={catDelBtnStyle}>삭제</button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 상품 등록/수정 모달 */}
       {showProductModal && (
         <div style={modalOverlayStyle} onClick={() => setShowProductModal(false)}>
@@ -647,6 +623,30 @@ function App() {
                 <button type="submit" style={{ ...submitButtonStyle, maxWidth: '200px' }} disabled={uploading}>{uploading ? '업로드 중...' : (editingId ? '수정 완료' : '상품 등록')}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 카테고리 관리 모달 (상품 모달보다 위에 떠야 하므로 zIndex 높임) */}
+      {showCategoryModal && (
+        <div style={{ ...modalOverlayStyle, zIndex: 1100 }} onClick={() => setShowCategoryModal(false)}>
+          <div style={modalContentStyle} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ margin: 0 }}>카테고리 선택 및 관리</h3>
+              <button onClick={() => setShowCategoryModal(false)} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+              <input style={{ ...inputStyle, flex: 1 }} type="text" placeholder="새 카테고리 추가" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} />
+              <button onClick={handleAddCategory} style={{ ...seedBtnStyle, marginBottom: 0 }}>추가</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
+              {categories.map(cat => (
+                <div key={cat.id} onClick={() => selectCategory(cat.name)} style={{ ...catRowStyle, background: formData.category === cat.name ? '#EFF6FF' : '#F8FAFC', border: formData.category === cat.name ? '2px solid #3B82F6' : '1px solid #E2E8F0' }}>
+                  <span style={{ fontWeight: '600', color: formData.category === cat.name ? '#1D4ED8' : '#334155' }}>{cat.name}</span>
+                  <button onClick={(e) => handleDeleteCategory(e, cat.id, cat.name)} style={catDelBtnStyle}>삭제</button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
