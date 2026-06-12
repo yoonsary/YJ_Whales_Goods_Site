@@ -15,10 +15,20 @@ function App() {
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
   const [events, setEvents] = useState([]);
+  const [onsiteCart, setOnsiteCart] = useState([]); // 현장 판매 장바구니
+  const [onsiteSales, setOnsiteSales] = useState([]); // 현장 판매 기록 (수익 확인용)
+  const [revenueStats, setRevenueStats] = useState({ online: 0, onsite: 0, total: 0 });
   
   // 검색 및 페이지네이션 상태
   const [searchQuery, setSearchQuery] = useState(''); // 주문자 검색용
   const [productSearchQuery, setProductSearchQuery] = useState(''); // 상품명 검색용
+  const [onsiteSearchQuery, setOnsiteSearchQuery] = useState(''); // 현장판매 상품 검색용
+  
+  // 수익 확인 날짜 필터
+  const [revenueDateRange, setRevenueDateRange] = useState({
+    start: new Date(new Date().setHours(0,0,0,0)).toISOString().split('T')[0],
+    end: new Date().toISOString().split('T')[0]
+  });
   const [productsPage, setProductsPage] = useState(1);
   const [ordersPage, setOrdersPage] = useState(1);
   const [eventsPage, setEventsPage] = useState(1);
@@ -100,8 +110,64 @@ function App() {
 
   const fetchInitialData = async () => {
     setLoading(true);
-    await Promise.all([fetchProducts(), fetchCategories(), fetchOrders(), fetchEvents()]);
+    await Promise.all([fetchProducts(), fetchCategories(), fetchOrders(), fetchEvents(), fetchRevenue()]);
     setLoading(false);
+  };
+
+  const fetchRevenue = async () => {
+    try {
+      // 1. 온라인 매출 (결제 완료 건만)
+      const { data: onlineData, error: onlineError } = await supabase
+        .from('orders')
+        .select('total_amount, created_at')
+        .eq('status', 'completed')
+        .gte('created_at', `${revenueDateRange.start}T00:00:00Z`)
+        .lte('created_at', `${revenueDateRange.end}T23:59:59Z`);
+      
+      if (onlineError) throw onlineError;
+
+      // 2. 현장 매출
+      const { data: onsiteData, error: onsiteError } = await supabase
+        .from('onsite_sales')
+        .select('id, total_amount, created_at, items_summary, sale_items')
+        .gte('created_at', `${revenueDateRange.start}T00:00:00Z`)
+        .lte('created_at', `${revenueDateRange.end}T23:59:59Z`);
+      
+      if (onsiteError) {
+        if (onsiteError.code === 'PGRST116' || onsiteError.message.includes('relation "onsite_sales" does not exist')) {
+          console.warn('onsite_sales 테이블이 없습니다. 현장 매출은 0으로 처리됩니다.');
+          setOnsiteSales([]);
+        } else {
+          throw onsiteError;
+        }
+      } else {
+        setOnsiteSales(onsiteData || []);
+      }
+
+      const onlineTotal = (onlineData || []).reduce((sum, item) => sum + item.total_amount, 0);
+      const onsiteTotal = (onsiteData || []).reduce((sum, item) => sum + (item.total_amount || 0), 0);
+
+      setRevenueStats({
+        online: onlineTotal,
+        onsite: onsiteTotal,
+        total: onlineTotal + onsiteTotal
+      });
+
+    } catch (error) {
+      console.error("수익 데이터 불러오기 오류:", error);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'revenue') {
+      fetchRevenue();
+    }
+  }, [activeTab, revenueDateRange]);
+
+  const getShortSummary = (items, fallbackSummary) => {
+    if (!items || !Array.isArray(items) || items.length === 0) return fallbackSummary || '-';
+    if (items.length === 1) return `${items[0].name} ${items[0].quantity}개`;
+    return `${items[0].name} 외 ${items.length - 1}건`;
   };
 
   const fetchEvents = async () => {
@@ -529,6 +595,103 @@ function App() {
     });
   };
 
+  // 현장 판매 관련 로직
+  const handleAddToOnsiteCart = (product) => {
+    if (product.inventory <= 0) {
+      showAlert('재고가 없습니다.');
+      return;
+    }
+    setOnsiteCart(prev => {
+      const existing = prev.find(item => item.id === product.id);
+      if (existing) {
+        if (existing.quantity >= product.inventory) {
+          showAlert('재고보다 많이 담을 수 없습니다.');
+          return prev;
+        }
+        return prev.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
+      }
+      return [...prev, { ...product, quantity: 1 }];
+    });
+  };
+
+  const handleUpdateOnsiteCartQty = (id, newQty) => {
+    const product = products.find(p => p.id === id);
+    if (newQty > product.inventory) {
+      showAlert('재고보다 많이 담을 수 없습니다.');
+      return;
+    }
+    if (newQty <= 0) {
+      handleRemoveFromOnsiteCart(id);
+      return;
+    }
+    setOnsiteCart(prev => prev.map(item => item.id === id ? { ...item, quantity: newQty } : item));
+  };
+
+  const handleRemoveFromOnsiteCart = (id) => {
+    setOnsiteCart(prev => prev.filter(item => item.id !== id));
+  };
+
+  const handleProcessOnsiteSale = async () => {
+    if (onsiteCart.length === 0) return;
+    
+    showConfirm(`${totalOnsiteAmount.toLocaleString()}원 판매 처리를 진행하시겠습니까?`, async () => {
+      setLoading(true);
+      try {
+        // 1. 재고 차감
+        for (const item of onsiteCart) {
+          const { data: prod, error: fetchError } = await supabase
+            .from('products')
+            .select('inventory, status')
+            .eq('id', item.id)
+            .single();
+          
+          if (fetchError) throw fetchError;
+          
+          const newInventory = Math.max(0, prod.inventory - item.quantity);
+          const updateData = { inventory: newInventory };
+          if (newInventory === 0) updateData.status = 'sold_out';
+
+          const { error: updateError } = await supabase
+            .from('products')
+            .update(updateData)
+            .eq('id', item.id);
+          
+          if (updateError) throw updateError;
+        }
+
+        // 2. 판매 기록 저장 (수익 확인용)
+        const onsiteSaleRecord = {
+          total_amount: totalOnsiteAmount,
+          items_summary: onsiteCart.map(item => `${item.name} x${item.quantity}`).join(', '),
+          sale_items: onsiteCart // 전체 데이터 보관
+        };
+
+        const { error: logError } = await supabase
+          .from('onsite_sales')
+          .insert([onsiteSaleRecord]);
+        
+        if (logError) {
+          console.warn("판매 기록 저장 실패 (테이블 확인 필요):", logError.message);
+          // 테이블이 없더라도 재고는 차감되었으므로 계속 진행
+        }
+        
+        showAlert('판매 처리가 완료되었습니다.');
+        setOnsiteCart([]);
+        fetchProducts();
+      } catch (error) {
+        console.error("현장 판매 처리 오류:", error);
+        showAlert('판매 처리 중 오류가 발생했습니다.');
+      } finally {
+        setLoading(false);
+      }
+    });
+  };
+
+  const totalOnsiteAmount = onsiteCart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const filteredOnsiteProducts = products.filter(p => 
+    p.name.toLowerCase().includes(onsiteSearchQuery.toLowerCase()) && p.status !== 'hidden'
+  );
+
   return (
     <div style={containerStyle}>
       <header style={headerStyle}>
@@ -541,6 +704,8 @@ function App() {
         <button onClick={() => setActiveTab('products')} style={activeTab === 'products' ? activeTabStyle : tabStyle}>상품 관리</button>
         <button onClick={() => setActiveTab('events')} style={activeTab === 'events' ? activeTabStyle : tabStyle}>행사 일정 관리</button>
         <button onClick={() => setActiveTab('orders')} style={activeTab === 'orders' ? activeTabStyle : tabStyle}>주문 확인</button>
+        <button onClick={() => setActiveTab('onsite')} style={activeTab === 'onsite' ? activeTabStyle : tabStyle}>현장 판매</button>
+        <button onClick={() => setActiveTab('revenue')} style={activeTab === 'revenue' ? activeTabStyle : tabStyle}>수익 확인</button>
       </div>
 
       <Modal 
@@ -691,7 +856,7 @@ function App() {
       {activeTab === 'products' ? (
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
-            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>등록된 상품 리스트</h2>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>등록 상품 관리 리스트</h2>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
               <input type="text" placeholder="상품명 검색" style={{ ...inputStyle, padding: '8px 15px', width: '200px', fontSize: '14px' }} value={productSearchQuery} onChange={(e) => { setProductSearchQuery(e.target.value); setProductsPage(1); }} />
               <button onClick={openRegisterModal} style={smallRegisterBtnStyle}>+ 새 상품 등록</button>
@@ -705,10 +870,10 @@ function App() {
                     <tr style={tableHeaderRowStyle}>
                       <th style={{ ...thStyle, width: '100px' }}>이미지</th>
                       <th style={{ ...thStyle, textAlign: 'left' }}>상품명</th>
-                      <th style={{ ...thStyle, width: '120px' }}>카테고리</th>
+                      <th style={{ ...thStyle, width: '140px' }}>카테고리</th>
                       <th style={{ ...thStyle, width: '120px' }}>가격</th>
                       <th style={{ ...thStyle, width: '100px' }}>재고</th>
-                      <th style={{ ...thStyle, width: '120px' }}>상태</th>
+                      <th style={{ ...thStyle, width: '130px' }}>판매상태</th>
                       <th style={{ ...thStyle, width: '150px' }}>관리</th>
                     </tr>
                   </thead>
@@ -716,7 +881,7 @@ function App() {
                     {paginatedProducts.map(product => (
                       <tr key={product.id} style={trStyle}>
                         <td style={tdStyle}><div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}><img src={product.img || DEFAULT_IMG} alt={product.name} style={thumbnailStyle} />{product.is_new && <span style={newBadgeStyle}>NEW</span>}</div></td>
-                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold', whiteSpace: 'normal' }}>{product.name}</td>
+                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold' }}>{product.name}</td>
                         <td style={tdStyle}>{product.category}</td>
                         <td style={{ ...tdStyle, fontWeight: '700' }}>{product.price.toLocaleString()}원</td>
                         <td style={{ ...tdStyle, fontWeight: 'bold', color: product.inventory <= 5 ? '#EF4444' : '#334155' }}>{product.inventory?.toLocaleString() || 0}개</td>
@@ -734,8 +899,11 @@ function App() {
       ) : activeTab === 'events' ? (
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
-            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>행사 일정 관리</h2>
-            <button onClick={() => { resetEventForm(); setShowEventModal(true); }} style={smallRegisterBtnStyle}>+ 새 행사 등록</button>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>행사 일정 관리 리스트</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <div style={{ width: '200px' }}></div>
+              <button onClick={() => { resetEventForm(); setShowEventModal(true); }} style={smallRegisterBtnStyle}>+ 새 행사 등록</button>
+            </div>
           </div>
           {loading ? <p>로딩 중...</p> : events.length === 0 ? <p style={emptyMsgStyle}>등록된 행사 일정이 없습니다.</p> : (
             <>
@@ -746,7 +914,7 @@ function App() {
                       <th style={{ ...thStyle, textAlign: 'left' }}>행사명</th>
                       <th style={{ ...thStyle, width: '180px' }}>날짜</th>
                       <th style={{ ...thStyle, textAlign: 'left' }}>장소</th>
-                      <th style={{ ...thStyle, width: '120px' }}>상태</th>
+                      <th style={{ ...thStyle, width: '130px' }}>진행상태</th>
                       <th style={{ ...thStyle, width: '150px' }}>관리</th>
                     </tr>
                   </thead>
@@ -776,12 +944,13 @@ function App() {
             </>
           )}
         </section>
-      ) : (
+      ) : activeTab === 'orders' ? (
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
-            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>주문/예약 내역 확인 ({filteredOrders.length})</h2>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>주문 내역 관리 리스트</h2>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <input type="text" placeholder="주문자, 입금자, 주문번호 검색" style={{ ...inputStyle, padding: '8px 15px', width: '250px', fontSize: '14px' }} value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setOrdersPage(1); }} />
+              <input type="text" placeholder="주문자, 입금자 검색" style={{ ...inputStyle, padding: '8px 15px', width: '200px', fontSize: '14px' }} value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setOrdersPage(1); }} />
+              <div style={{ width: '120px' }}></div>
             </div>
           </div>
           {loading ? <p>로딩 중...</p> : filteredOrders.length === 0 ? <p style={emptyMsgStyle}>{searchQuery ? '검색 결과가 없습니다.' : '접수된 주문이 없습니다.'}</p> : (
@@ -790,30 +959,40 @@ function App() {
                 <table style={tableStyle}>
                   <thead>
                     <tr style={tableHeaderRowStyle}>
-                      <th style={{ ...thStyle, width: '160px' }}>주문번호/일자</th>
-                      <th style={{ ...thStyle, width: '150px' }}>주문자/입금자</th>
+                      <th style={{ ...thStyle, width: '150px', textAlign: 'left' }}>주문번호/일자</th>
+                      <th style={{ ...thStyle, width: '140px', textAlign: 'left' }}>주문자/입금자</th>
                       <th style={{ ...thStyle, textAlign: 'left' }}>상품정보/수령행사</th>
-                      <th style={{ ...thStyle, width: '120px' }}>금액</th>
-                      <th style={{ ...thStyle, width: '160px' }}>상태</th>
-                      <th style={{ ...thStyle, width: '180px' }}>연락처/이메일</th>
-                      <th style={{ ...thStyle, width: '100px' }}>관리</th>
+                      <th style={{ ...thStyle, width: '120px' }}>결제금액</th>
+                      <th style={{ ...thStyle, width: '130px' }}>주문상태</th>
+                      <th style={{ ...thStyle, width: '150px' }}>연락처</th>
+                      <th style={{ ...thStyle, width: '150px' }}>관리</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedOrders.map(order => (
                       <tr key={order.id} style={trStyle}>
-                        <td style={tdStyle}><span style={orderNoStyle}>{order.order_no}</span><br/><span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()} {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span></td>
-                        <td style={tdStyle}><div style={orderNameStyle}>{order.buyer_name}</div><div style={depositorStyle}>입금: <span>{order.depositor_name}</span></div>{order.is_member && <div style={{marginTop:'8px'}}><span style={memberBadgeStyle}>{order.discord_username}</span></div>}</td>
+                        <td style={{ ...tdStyle, textAlign: 'left' }}><span style={orderNoStyle}>{order.order_no}</span><br/><span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()}</span></td>
+                        <td style={{ ...tdStyle, textAlign: 'left' }}><div style={{ fontWeight: 'bold', fontSize: '15px' }}>{order.buyer_name}</div><div style={depositorStyle}>입금: {order.depositor_name}</div></td>
                         <td style={{ ...tdStyle, textAlign: 'left' }}>
                           <div style={itemsSummaryStyle}>{order.items_summary}</div>
-                          <div style={{ marginTop: '8px', color: '#007BFF', fontWeight: 'bold', fontSize: '13px' }}>
-                            📍 수령: {order.pickup_event || '미지정'}
+                          <div style={{ marginTop: '8px', color: '#3B82F6', fontWeight: 'bold', fontSize: '13px' }}>
+                            📍 {order.pickup_event || '미지정'}
                           </div>
                           {order.memo && <div style={memoStyle}>📝 {order.memo}</div>}
                         </td>
-                        <td style={{ ...tdStyle, fontWeight: '900', color: '#007BFF', fontSize: '16px' }}>{order.total_amount.toLocaleString()}원</td>
-                        <td style={tdStyle}><select value={order.status} onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} style={statusSelectStyle(order.status)}><option value="pending">⏳ 입금 확인중</option><option value="completed">✅ 결제 완료</option><option value="cancelled">❌ 주문 취소</option></select></td>
-                        <td style={tdStyle}><span style={{ fontSize: '13px', fontWeight: '600' }}>{order.phone}</span><br/><span style={{ fontSize: '12px', color: '#64748B' }}>{order.user_email}</span></td>
+                        <td style={{ ...tdStyle, fontWeight: '700' }}>{order.total_amount.toLocaleString()}원</td>
+                        <td style={tdStyle}>
+                          <select 
+                            value={order.status} 
+                            onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} 
+                            style={statusSelectStyle(order.status)}
+                          >
+                            <option value="pending">입금 확인중</option>
+                            <option value="completed">결제 완료</option>
+                            <option value="cancelled">주문 취소</option>
+                          </select>
+                        </td>
+                        <td style={tdStyle}><span style={{ fontSize: '13px', fontWeight: '600' }}>{order.phone}</span></td>
                         <td style={tdStyle}><button onClick={() => handleDeleteOrder(order.id)} style={deleteBtnStyle}>삭제</button></td>
                       </tr>
                     ))}
@@ -823,6 +1002,193 @@ function App() {
               <Pagination currentPage={ordersPage} totalPages={totalOrderPages} onPageChange={setOrdersPage} />
             </>
           )}
+        </section>
+      ) : activeTab === 'revenue' ? (
+        <section style={listSectionStyle}>
+          <div style={sectionHeaderStyle}>
+            <h2 style={{ ...sectionTitleStyle, margin: 0 }}>수익 확인 및 통계</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <input 
+                type="date" 
+                style={{ ...inputStyle, padding: '8px 10px', width: '150px', fontSize: '14px' }} 
+                value={revenueDateRange.start} 
+                onChange={(e) => setRevenueDateRange({ ...revenueDateRange, start: e.target.value })} 
+              />
+              <span style={{ fontWeight: 'bold' }}>~</span>
+              <input 
+                type="date" 
+                style={{ ...inputStyle, padding: '8px 10px', width: '150px', fontSize: '14px' }} 
+                value={revenueDateRange.end} 
+                onChange={(e) => setRevenueDateRange({ ...revenueDateRange, end: e.target.value })} 
+              />
+              <button onClick={fetchRevenue} style={{ ...smallRegisterBtnStyle, background: '#64748B' }}>조회</button>
+            </div>
+          </div>
+
+          {/* 수익 요약 카드 */}
+          <div style={{ display: 'flex', gap: '20px', marginBottom: '40px' }}>
+            <div style={{ ...revenueCardStyle, borderTop: '5px solid #007BFF' }}>
+              <div style={revCardLabelStyle}>총 매출액</div>
+              <div style={revCardValueStyle}>{revenueStats.total.toLocaleString()}원</div>
+            </div>
+            <div style={{ ...revenueCardStyle, borderTop: '5px solid #10B981' }}>
+              <div style={revCardLabelStyle}>온라인 매출 (결제완료)</div>
+              <div style={{ ...revCardValueStyle, color: '#10B981' }}>{revenueStats.online.toLocaleString()}원</div>
+            </div>
+            <div style={{ ...revenueCardStyle, borderTop: '5px solid #F59E0B' }}>
+              <div style={revCardLabelStyle}>현장 판매 매출</div>
+              <div style={{ ...revCardValueStyle, color: '#F59E0B' }}>{revenueStats.onsite.toLocaleString()}원</div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '30px' }}>
+            {/* 온라인 내역 */}
+            <div style={{ flex: 1 }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '15px', color: '#1E293B' }}>온라인 결제 완료 내역</h3>
+              <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: '12px' }}>
+                <table style={{ ...tableStyle, borderSpacing: 0 }}>
+                  <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#F8FAFC' }}>
+                    <tr>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px' }}>일자</th>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'left' }}>주문자</th>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'right' }}>금액</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.filter(o => o.status === 'completed' && o.created_at >= `${revenueDateRange.start}T00:00:00Z` && o.created_at <= `${revenueDateRange.end}T23:59:59Z`).length === 0 ? (
+                      <tr><td colSpan="3" style={{ padding: '30px', textAlign: 'center', color: '#94A3B8' }}>내역이 없습니다.</td></tr>
+                    ) : (
+                      orders.filter(o => o.status === 'completed' && o.created_at >= `${revenueDateRange.start}T00:00:00Z` && o.created_at <= `${revenueDateRange.end}T23:59:59Z`).map(o => (
+                        <tr key={o.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }}>{new Date(o.created_at).toLocaleDateString()}</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>{o.buyer_name}</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }}>{o.total_amount.toLocaleString()}원</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 현장 내역 */}
+            <div style={{ flex: 1 }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '15px', color: '#1E293B' }}>현장 판매 내역</h3>
+              <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: '12px' }}>
+                <table style={{ ...tableStyle, borderSpacing: 0 }}>
+                  <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#F8FAFC' }}>
+                    <tr>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px' }}>일자</th>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'left' }}>판매내용</th>
+                      <th style={{ ...thStyle, fontSize: '13px', padding: '12px', textAlign: 'right' }}>금액</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {onsiteSales.length === 0 ? (
+                      <tr><td colSpan="3" style={{ padding: '30px', textAlign: 'center', color: '#94A3B8' }}>내역이 없습니다.</td></tr>
+                    ) : (
+                      onsiteSales.map(s => (
+                        <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }}>{new Date(s.created_at).toLocaleDateString()}</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>
+                            <div style={{ fontSize: '12px', color: '#64748B' }}>{s.items_summary}</div>
+                          </td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }}>{(s.total_amount || 0).toLocaleString()}원</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section style={{ ...listSectionStyle, display: 'flex', gap: '30px', padding: '30px' }}>
+          {/* 상품 선택 영역 (좌측) */}
+          <div style={{ flex: 2 }}>
+            <div style={{ ...sectionHeaderStyle, marginBottom: '20px' }}>
+              <h2 style={{ ...sectionTitleStyle, margin: 0 }}>판매 상품 선택</h2>
+              <input 
+                type="text" 
+                placeholder="상품명 검색..." 
+                style={{ ...inputStyle, width: '250px', padding: '10px 15px' }} 
+                value={onsiteSearchQuery}
+                onChange={(e) => setOnsiteSearchQuery(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '15px', maxHeight: '650px', overflowY: 'auto', paddingRight: '10px' }}>
+              {filteredOnsiteProducts.map(product => (
+                <div 
+                  key={product.id} 
+                  onClick={() => handleAddToOnsiteCart(product)}
+                  style={{ 
+                    ...onsiteProductCardStyle, 
+                    opacity: product.inventory <= 0 ? 0.6 : 1,
+                    cursor: product.inventory <= 0 ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  <img src={product.img || DEFAULT_IMG} style={onsiteThumbStyle} alt={product.name} />
+                  <div style={{ padding: '10px' }}>
+                    <div style={{ fontWeight: 'bold', fontSize: '14px', marginBottom: '5px', height: '40px', overflow: 'hidden' }}>{product.name}</div>
+                    <div style={{ color: '#007BFF', fontWeight: '800', fontSize: '15px' }}>{product.price.toLocaleString()}원</div>
+                    <div style={{ fontSize: '12px', color: product.inventory <= 5 ? '#EF4444' : '#64748B', marginTop: '5px' }}>
+                      재고: {product.inventory}개
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 결제 대기 리스트 (우측) */}
+          <div style={{ flex: 1, background: '#F8FAFC', borderRadius: '15px', padding: '25px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column' }}>
+            <h3 style={{ marginTop: 0, marginBottom: '20px', fontSize: '20px', fontWeight: '800', display: 'flex', justifyContent: 'space-between' }}>
+              결제 리스트 <span>{onsiteCart.length}건</span>
+            </h3>
+            
+            <div style={{ flex: 1, overflowY: 'auto', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {onsiteCart.length === 0 ? (
+                <div style={{ textAlign: 'center', color: '#94A3B8', marginTop: '50px' }}>상품을 선택해주세요.</div>
+              ) : (
+                onsiteCart.map(item => (
+                  <div key={item.id} style={cartItemStyle}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '14px', fontWeight: 'bold' }}>{item.name}</div>
+                      <div style={{ fontSize: '13px', color: '#64748B' }}>{(item.price * item.quantity).toLocaleString()}원</div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button onClick={() => handleUpdateOnsiteCartQty(item.id, item.quantity - 1)} style={qtyBtnStyle}>-</button>
+                      <span style={{ fontWeight: 'bold', minWidth: '20px', textAlign: 'center' }}>{item.quantity}</span>
+                      <button onClick={() => handleAddToOnsiteCart(item)} style={qtyBtnStyle}>+</button>
+                      <button onClick={() => handleRemoveFromOnsiteCart(item.id)} style={{ ...qtyBtnStyle, color: '#EF4444', marginLeft: '5px' }}>×</button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ borderTop: '2px solid #E2E8F0', paddingTop: '20px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '20px' }}>
+                <span style={{ fontSize: '16px', fontWeight: 'bold' }}>총 합계 금액</span>
+                <span style={{ fontSize: '22px', fontWeight: '900', color: '#007BFF' }}>{totalOnsiteAmount.toLocaleString()}원</span>
+              </div>
+              <button 
+                onClick={handleProcessOnsiteSale} 
+                disabled={onsiteCart.length === 0 || loading}
+                style={{ ...submitButtonStyle, width: '100%', padding: '18px', fontSize: '18px' }}
+              >
+                {loading ? '처리 중...' : '판매 처리 완료'}
+              </button>
+              <button 
+                onClick={() => setOnsiteCart([])} 
+                disabled={onsiteCart.length === 0}
+                style={{ background: 'none', border: 'none', color: '#64748B', width: '100%', marginTop: '15px', cursor: 'pointer', fontSize: '14px', textDecoration: 'underline' }}
+              >
+                리스트 초기화
+              </button>
+            </div>
+          </div>
         </section>
       )}
     </div>
@@ -888,11 +1254,41 @@ const memberBadgeStyle = { background: '#EEF2FF', color: '#4F46E5', fontSize: '1
 const itemsSummaryStyle = { fontSize: '14px', fontWeight: '600', color: '#334155', whiteSpace: 'normal' };
 const memoStyle = { fontSize: '12px', color: '#E11D48', marginTop: '8px', padding: '8px', background: '#FFF1F2', borderRadius: '6px', border: '1px solid #FDA4AF' };
 const amountStyle = { ...tdStyle, fontWeight: '900', color: '#007BFF', fontSize: '16px', whiteSpace: 'nowrap' };
-const statusSelectStyle = (status) => ({ padding: '8px 12px', fontSize: '13px', fontWeight: '800', borderRadius: '8px', background: '#FFFFFF', cursor: 'pointer', outline: 'none', border: `2px solid ${status === 'completed' ? '#1E40AF' : status === 'pending' ? '#92400E' : '#475569'}`, color: status === 'completed' ? '#1E40AF' : status === 'pending' ? '#92400E' : '#475569', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' });
+const statusSelectStyle = (status) => {
+  const styles = { 
+    completed: { bg: '#DCFCE7', color: '#166534' }, 
+    pending: { bg: '#FEF3C7', color: '#92400E' }, 
+    cancelled: { bg: '#FEE2E2', color: '#991B1B' } 
+  };
+  const current = styles[status] || { bg: '#F1F5F9', color: '#475569' };
+  return { 
+    padding: '8px 16px', 
+    borderRadius: '30px', 
+    fontSize: '13px', 
+    fontWeight: '900', 
+    background: current.bg, 
+    color: current.color, 
+    cursor: 'pointer', 
+    outline: 'none', 
+    border: `2px solid ${current.color}`,
+    textAlign: 'center',
+    appearance: 'none',
+    width: '130px'
+  };
+};
 const paginationContainerStyle = { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '20px', marginTop: '30px' };
 const pageBtnStyle = { padding: '8px 16px', background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: '6px', cursor: 'pointer', fontSize: '14px', fontWeight: '600' };
 const pageInfoStyle = { fontSize: '14px', fontWeight: '700', color: '#475569' };
 const catRowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 15px', borderRadius: '8px', cursor: 'pointer', transition: 'all 0.2s' };
 const catDelBtnStyle = { border: 'none', background: '#FEE2E2', color: '#EF4444', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' };
+
+const onsiteProductCardStyle = { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden', transition: 'transform 0.2s, box-shadow 0.2s', boxShadow: '0 2px 4px rgba(0,0,0,0.04)' };
+const onsiteThumbStyle = { width: '100%', height: '140px', objectFit: 'contain', background: '#F8FAFC', borderBottom: '1px solid #F1F5F9' };
+const cartItemStyle = { background: '#FFFFFF', padding: '12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid #E2E8F0' };
+const qtyBtnStyle = { width: '24px', height: '24px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFFFFF', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold', display: 'flex', justifyContent: 'center', alignItems: 'center' };
+
+const revenueCardStyle = { flex: 1, background: '#FFFFFF', padding: '25px', borderRadius: '15px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '10px' };
+const revCardLabelStyle = { fontSize: '15px', fontWeight: '700', color: '#64748B' };
+const revCardValueStyle = { fontSize: '28px', fontWeight: '900', color: '#0F172A' };
 
 export default App;
