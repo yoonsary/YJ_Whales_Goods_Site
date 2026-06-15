@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabase';
 import Modal from './components/Modal';
+import './App.css';
 
 const DEFAULT_IMG = 'https://placehold.co/800x800?text=No+Image';
 const ITEMS_PER_PAGE = 10;
@@ -700,7 +701,7 @@ function App() {
       </header>
 
       {/* 탭 메뉴 */}
-      <div style={tabContainerStyle}>
+      <div className="tab-container">
         <button onClick={() => setActiveTab('products')} style={activeTab === 'products' ? activeTabStyle : tabStyle}>상품 관리</button>
         <button onClick={() => setActiveTab('events')} style={activeTab === 'events' ? activeTabStyle : tabStyle}>행사 일정 관리</button>
         <button onClick={() => setActiveTab('orders')} style={activeTab === 'orders' ? activeTabStyle : tabStyle}>주문 확인</button>
@@ -716,7 +717,7 @@ function App() {
       {/* 취소 사유 입력 모달 */}
       {cancelModal.isOpen && (
         <div style={modalOverlayStyle} onClick={() => setCancelModal({ ...cancelModal, isOpen: false })}>
-          <div style={{ ...modalContentStyle, maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
+          <div className="modal-content" style={{ ...modalContentStyle, maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>주문 취소 사유 입력</h3>
             <p style={{ fontSize: '14px', color: '#64748B', marginBottom: '15px' }}>사용자에게 노출될 취소 사유를 적어주세요.</p>
             <textarea 
@@ -747,10 +748,10 @@ function App() {
                 <label style={labelStyle}>상품명</label>
                 <input style={inputStyle} type="text" name="name" value={formData.name} onChange={handleInputChange} required />
               </div>
-              <div style={rowStyle}>
-                <div style={{ ...formGroupStyle, flex: 1 }}><label style={labelStyle}>가격 (원)</label><input style={inputStyle} type="number" name="price" value={formData.price} onChange={handleInputChange} required /></div>
-                <div style={{ ...formGroupStyle, flex: 1 }}><label style={labelStyle}>재고 수량</label><input style={inputStyle} type="number" name="inventory" value={formData.inventory} onChange={handleInputChange} required /></div>
-                <div style={{ ...formGroupStyle, flex: 1 }}>
+              <div className="responsive-form-row">
+                <div className="form-group"><label style={labelStyle}>가격 (원)</label><input style={inputStyle} type="number" name="price" value={formData.price} onChange={handleInputChange} required /></div>
+                <div className="form-group"><label style={labelStyle}>재고 수량</label><input style={inputStyle} type="number" name="inventory" value={formData.inventory} onChange={handleInputChange} required /></div>
+                <div className="form-group">
                   <label style={labelStyle}>카테고리</label>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <input style={{ ...inputStyle, flex: 1, cursor: 'pointer' }} type="text" value={formData.category || '카테고리를 선택하세요'} onClick={() => setShowCategoryModal(true)} readOnly required />
@@ -761,20 +762,20 @@ function App() {
               <div style={formGroupStyle}>
                 <label style={labelStyle}>상품 이미지 (파일 업로드)</label>
                 <input style={inputStyle} type="file" accept="image/*" onChange={handleFileChange} ref={fileInputRef} />
-                {imageFile && <p style={{ fontSize: '12px', color: '#007BFF' }}>선택됨: {imageFile.name}</p>}
-                {!imageFile && editingId && <p style={{ fontSize: '12px', color: '#64748B' }}>이미지를 변경하지 않으려면 비워두세요.</p>}
-                {!imageFile && !editingId && <p style={{ fontSize: '12px', color: '#64748B' }}>이미지를 선택하지 않으면 기본 이미지가 사용됩니다.</p>}
+                {imageFile && <p style={{ fontSize: '12px', color: '#007BFF', margin: '5px 0 0 0' }}>선택됨: {imageFile.name}</p>}
+                {!imageFile && editingId && <p style={{ fontSize: '12px', color: '#64748B', margin: '5px 0 0 0' }}>이미지를 변경하지 않으려면 비워두세요.</p>}
+                {!imageFile && !editingId && <p style={{ fontSize: '12px', color: '#64748B', margin: '5px 0 0 0' }}>이미지를 선택하지 않으면 기본 이미지가 사용됩니다.</p>}
               </div>
-              <div style={rowStyle}>
-                <div style={{ ...formGroupStyle, flex: 1 }}>
+              <div className="responsive-form-row">
+                <div className="form-group">
                   <label style={labelStyle}>판매 상태</label>
                   <select style={inputStyle} name="status" value={formData.status} onChange={handleInputChange}>
                     <option value="on_sale">판매중</option><option value="sold_out">품절</option><option value="hidden">숨김</option>
                   </select>
                 </div>
-                <div style={{ ...formGroupStyle, flex: 1, justifyContent: 'center', paddingTop: '20px' }}>
-                  <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                    <input type="checkbox" name="is_new" checked={formData.is_new} onChange={handleInputChange} style={{ width: '18px', height: '18px' }} />
+                <div className="form-group checkbox-group">
+                  <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', margin: 0 }}>
+                    <input type="checkbox" name="is_new" checked={formData.is_new} onChange={handleInputChange} style={{ width: '18px', height: '18px', margin: 0 }} />
                     신규 상품 (메인 홈 노출)
                   </label>
                 </div>
@@ -857,7 +858,7 @@ function App() {
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
             <h2 style={{ ...sectionTitleStyle, margin: 0 }}>등록 상품 관리 리스트</h2>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <div className="section-header-controls" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
               <input type="text" placeholder="상품명 검색" style={{ ...inputStyle, padding: '8px 15px', width: '200px', fontSize: '14px' }} value={productSearchQuery} onChange={(e) => { setProductSearchQuery(e.target.value); setProductsPage(1); }} />
               <button onClick={openRegisterModal} style={smallRegisterBtnStyle}>+ 새 상품 등록</button>
             </div>
@@ -865,12 +866,12 @@ function App() {
           {loading ? <p>로딩 중...</p> : (
             <>
               <div style={tableWrapperStyle}>
-                <table style={tableStyle}>
+                <table className="responsive-table">
                   <thead>
                     <tr style={tableHeaderRowStyle}>
                       <th style={{ ...thStyle, width: '100px' }}>이미지</th>
                       <th style={{ ...thStyle, textAlign: 'left' }}>상품명</th>
-                      <th style={{ ...thStyle, width: '140px' }}>카테고리</th>
+                      <th className="hide-on-mobile" style={{ ...thStyle, width: '140px' }}>카테고리</th>
                       <th style={{ ...thStyle, width: '120px' }}>가격</th>
                       <th style={{ ...thStyle, width: '100px' }}>재고</th>
                       <th style={{ ...thStyle, width: '130px' }}>판매상태</th>
@@ -880,13 +881,13 @@ function App() {
                   <tbody>
                     {paginatedProducts.map(product => (
                       <tr key={product.id} style={trStyle}>
-                        <td style={tdStyle}><div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}><img src={product.img || DEFAULT_IMG} alt={product.name} style={thumbnailStyle} />{product.is_new && <span style={newBadgeStyle}>NEW</span>}</div></td>
-                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold' }}>{product.name}</td>
-                        <td style={tdStyle}>{product.category}</td>
-                        <td style={{ ...tdStyle, fontWeight: '700' }}>{product.price.toLocaleString()}원</td>
-                        <td style={{ ...tdStyle, fontWeight: 'bold', color: product.inventory <= 5 ? '#EF4444' : '#334155' }}>{product.inventory?.toLocaleString() || 0}개</td>
-                        <td style={tdStyle}><span style={statusBadgeStyle(product.status)}>{product.status === 'on_sale' ? '판매중' : product.status === 'sold_out' ? '품절' : '숨김'}</span></td>
-                        <td style={tdStyle}><button onClick={() => handleEdit(product)} style={editBtnStyle}>수정</button><button onClick={() => handleDelete(product.id)} style={deleteBtnStyle}>삭제</button></td>
+                        <td style={tdStyle} data-label="이미지"><div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}><img src={product.img || DEFAULT_IMG} alt={product.name} style={thumbnailStyle} />{product.is_new && <span style={newBadgeStyle}>NEW</span>}</div></td>
+                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold' }} data-label="상품명"><span className="text-truncate">{product.name}</span></td>
+                        <td className="hide-on-mobile" style={tdStyle} data-label="카테고리">{product.category}</td>
+                        <td style={{ ...tdStyle, fontWeight: '700' }} data-label="가격">{product.price.toLocaleString()}원</td>
+                        <td style={{ ...tdStyle, fontWeight: 'bold', color: product.inventory <= 5 ? '#EF4444' : '#334155' }} data-label="재고">{product.inventory?.toLocaleString() || 0}개</td>
+                        <td style={tdStyle} data-label="판매상태"><span className="status-badge" style={statusBadgeStyle(product.status)}>{product.status === 'on_sale' ? '판매중' : product.status === 'sold_out' ? '품절' : '숨김'}</span></td>
+                        <td style={tdStyle} data-label="관리"><div className="action-btn-group"><button onClick={() => handleEdit(product)} className="action-btn edit-btn" style={editBtnStyle}>수정</button><button onClick={() => handleDelete(product.id)} className="action-btn delete-btn" style={deleteBtnStyle}>삭제</button></div></td>
                       </tr>
                     ))}
                   </tbody>
@@ -900,7 +901,7 @@ function App() {
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
             <h2 style={{ ...sectionTitleStyle, margin: 0 }}>행사 일정 관리 리스트</h2>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <div className="section-header-controls" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
               <div style={{ width: '200px' }}></div>
               <button onClick={() => { resetEventForm(); setShowEventModal(true); }} style={smallRegisterBtnStyle}>+ 새 행사 등록</button>
             </div>
@@ -908,7 +909,7 @@ function App() {
           {loading ? <p>로딩 중...</p> : events.length === 0 ? <p style={emptyMsgStyle}>등록된 행사 일정이 없습니다.</p> : (
             <>
               <div style={tableWrapperStyle}>
-                <table style={tableStyle}>
+                <table className="responsive-table">
                   <thead>
                     <tr style={tableHeaderRowStyle}>
                       <th style={{ ...thStyle, textAlign: 'left' }}>행사명</th>
@@ -921,20 +922,21 @@ function App() {
                   <tbody>
                     {events.map(event => (
                       <tr key={event.id} style={trStyle}>
-                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold' }}>{event.name}</td>
-                        <td style={tdStyle}>{event.date}</td>
-                        <td style={{ ...tdStyle, textAlign: 'left' }}>{event.location || '-'}</td>
-                        <td style={tdStyle}>
-                          <span style={{ 
-                            padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold',
-                            background: event.is_active ? '#DCFCE7' : '#F3F4F6', color: event.is_active ? '#166534' : '#475569'
+                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold' }} data-label="행사명"><span className="text-truncate">{event.name}</span></td>
+                        <td style={tdStyle} data-label="날짜">{event.date}</td>
+                        <td style={{ ...tdStyle, textAlign: 'left' }} data-label="장소" className="hide-on-mobile">{event.location || '-'}</td>
+                        <td style={tdStyle} data-label="진행상태">
+                          <span className="status-badge" style={{ 
+                            background: event.is_active ? '#DCFCE7' : '#F3F4F6', color: event.is_active ? '#166534' : '#475569', border: `2px solid ${event.is_active ? '#166534' : '#475569'}`
                           }}>
                             {event.is_active ? '활성' : '비활성'}
                           </span>
                         </td>
-                        <td style={tdStyle}>
-                          <button onClick={() => handleEditEvent(event)} style={editBtnStyle}>수정</button>
-                          <button onClick={() => handleDeleteEvent(event.id)} style={deleteBtnStyle}>삭제</button>
+                        <td style={tdStyle} data-label="관리">
+                          <div className="action-btn-group">
+                            <button onClick={() => handleEditEvent(event)} className="action-btn edit-btn" style={editBtnStyle}>수정</button>
+                            <button onClick={() => handleDeleteEvent(event.id)} className="action-btn delete-btn" style={deleteBtnStyle}>삭제</button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -948,7 +950,7 @@ function App() {
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
             <h2 style={{ ...sectionTitleStyle, margin: 0 }}>주문 내역 관리 리스트</h2>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <div className="section-header-controls" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
               <input type="text" placeholder="주문자, 입금자 검색" style={{ ...inputStyle, padding: '8px 15px', width: '200px', fontSize: '14px' }} value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setOrdersPage(1); }} />
               <div style={{ width: '120px' }}></div>
             </div>
@@ -956,32 +958,32 @@ function App() {
           {loading ? <p>로딩 중...</p> : filteredOrders.length === 0 ? <p style={emptyMsgStyle}>{searchQuery ? '검색 결과가 없습니다.' : '접수된 주문이 없습니다.'}</p> : (
             <>
               <div style={tableWrapperStyle}>
-                <table style={tableStyle}>
+                <table style={{ ...tableStyle, minWidth: '900px' }}>
                   <thead>
                     <tr style={tableHeaderRowStyle}>
-                      <th style={{ ...thStyle, width: '150px', textAlign: 'left' }}>주문번호/일자</th>
-                      <th style={{ ...thStyle, width: '140px', textAlign: 'left' }}>주문자/입금자</th>
-                      <th style={{ ...thStyle, textAlign: 'left' }}>상품정보/수령행사</th>
-                      <th style={{ ...thStyle, width: '120px' }}>결제금액</th>
-                      <th style={{ ...thStyle, width: '130px' }}>주문상태</th>
-                      <th style={{ ...thStyle, width: '150px' }}>연락처</th>
-                      <th style={{ ...thStyle, width: '150px' }}>관리</th>
+                      <th style={{ ...thStyle, width: '150px', textAlign: 'left', whiteSpace: 'nowrap' }}>주문번호/일자</th>
+                      <th style={{ ...thStyle, width: '140px', textAlign: 'left', whiteSpace: 'nowrap' }}>주문자/입금자</th>
+                      <th style={{ ...thStyle, textAlign: 'left', whiteSpace: 'nowrap' }}>상품정보/수령행사</th>
+                      <th style={{ ...thStyle, width: '120px', whiteSpace: 'nowrap' }}>결제금액</th>
+                      <th style={{ ...thStyle, width: '130px', whiteSpace: 'nowrap' }}>주문상태</th>
+                      <th style={{ ...thStyle, width: '150px', whiteSpace: 'nowrap' }}>연락처</th>
+                      <th style={{ ...thStyle, width: '100px', whiteSpace: 'nowrap' }}>관리</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedOrders.map(order => (
                       <tr key={order.id} style={trStyle}>
-                        <td style={{ ...tdStyle, textAlign: 'left' }}><span style={orderNoStyle}>{order.order_no}</span><br/><span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()}</span></td>
-                        <td style={{ ...tdStyle, textAlign: 'left' }}><div style={{ fontWeight: 'bold', fontSize: '15px' }}>{order.buyer_name}</div><div style={depositorStyle}>입금: {order.depositor_name}</div></td>
-                        <td style={{ ...tdStyle, textAlign: 'left' }}>
-                          <div style={itemsSummaryStyle}>{order.items_summary}</div>
-                          <div style={{ marginTop: '8px', color: '#3B82F6', fontWeight: 'bold', fontSize: '13px' }}>
+                        <td style={{ ...tdStyle, textAlign: 'left', whiteSpace: 'nowrap' }}><span style={orderNoStyle}>{order.order_no}</span><br/><span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()}</span></td>
+                        <td style={{ ...tdStyle, textAlign: 'left', whiteSpace: 'nowrap' }}><div style={{ fontWeight: 'bold', fontSize: '15px' }}>{order.buyer_name}</div><div style={depositorStyle}>입금: {order.depositor_name}</div></td>
+                        <td style={{ ...tdStyle, textAlign: 'left', whiteSpace: 'nowrap' }}>
+                          <div style={{ ...itemsSummaryStyle, whiteSpace: 'nowrap' }}>{order.items_summary}</div>
+                          <div style={{ marginTop: '8px', color: '#3B82F6', fontWeight: 'bold', fontSize: '13px', whiteSpace: 'nowrap' }}>
                             📍 {order.pickup_event || '미지정'}
                           </div>
-                          {order.memo && <div style={memoStyle}>📝 {order.memo}</div>}
+                          {order.memo && <div style={{ ...memoStyle, whiteSpace: 'nowrap' }}>📝 {order.memo}</div>}
                         </td>
-                        <td style={{ ...tdStyle, fontWeight: '700' }}>{order.total_amount.toLocaleString()}원</td>
-                        <td style={tdStyle}>
+                        <td style={{ ...tdStyle, fontWeight: '700', whiteSpace: 'nowrap' }}>{order.total_amount.toLocaleString()}원</td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
                           <select 
                             value={order.status} 
                             onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} 
@@ -992,8 +994,8 @@ function App() {
                             <option value="cancelled">주문 취소</option>
                           </select>
                         </td>
-                        <td style={tdStyle}><span style={{ fontSize: '13px', fontWeight: '600' }}>{order.phone}</span></td>
-                        <td style={tdStyle}><button onClick={() => handleDeleteOrder(order.id)} style={deleteBtnStyle}>삭제</button></td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}><span style={{ fontSize: '13px', fontWeight: '600' }}>{order.phone}</span></td>
+                        <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}><button onClick={() => handleDeleteOrder(order.id)} className="action-btn delete-btn" style={deleteBtnStyle}>삭제</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -1007,7 +1009,7 @@ function App() {
         <section style={listSectionStyle}>
           <div style={sectionHeaderStyle}>
             <h2 style={{ ...sectionTitleStyle, margin: 0 }}>수익 확인 및 통계</h2>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <div className="section-header-controls" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
               <input 
                 type="date" 
                 style={{ ...inputStyle, padding: '8px 10px', width: '150px', fontSize: '14px' }} 
@@ -1026,7 +1028,7 @@ function App() {
           </div>
 
           {/* 수익 요약 카드 */}
-          <div style={{ display: 'flex', gap: '20px', marginBottom: '40px' }}>
+          <div className="revenue-cards-container">
             <div style={{ ...revenueCardStyle, borderTop: '5px solid #007BFF' }}>
               <div style={revCardLabelStyle}>총 매출액</div>
               <div style={revCardValueStyle}>{revenueStats.total.toLocaleString()}원</div>
@@ -1041,12 +1043,12 @@ function App() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '30px' }}>
+          <div className="revenue-tables-container">
             {/* 온라인 내역 */}
             <div style={{ flex: 1 }}>
               <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '15px', color: '#1E293B' }}>온라인 결제 완료 내역</h3>
               <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: '12px' }}>
-                <table style={{ ...tableStyle, borderSpacing: 0 }}>
+                <table className="responsive-table" style={{ borderSpacing: 0 }}>
                   <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#F8FAFC' }}>
                     <tr>
                       <th style={{ ...thStyle, fontSize: '13px', padding: '12px' }}>일자</th>
@@ -1060,12 +1062,12 @@ function App() {
                     ) : (
                       orders.filter(o => o.status === 'completed' && o.created_at >= `${revenueDateRange.start}T00:00:00Z` && o.created_at <= `${revenueDateRange.end}T23:59:59Z`).map(o => (
                         <tr key={o.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }}>{new Date(o.created_at).toLocaleDateString()}</td>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }} data-label="일자">{new Date(o.created_at).toLocaleDateString()}</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }} data-label="주문자/판매내용">
                             <div style={{ fontWeight: 'bold' }}>{o.buyer_name}</div>
                             <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>{getShortSummary(o.order_items, o.items_summary)}</div>
                           </td>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }}>{o.total_amount.toLocaleString()}원</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }} data-label="금액">{o.total_amount.toLocaleString()}원</td>
                         </tr>
                       ))
                     )}
@@ -1078,7 +1080,7 @@ function App() {
             <div style={{ flex: 1 }}>
               <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '15px', color: '#1E293B' }}>현장 판매 내역</h3>
               <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: '12px' }}>
-                <table style={{ ...tableStyle, borderSpacing: 0 }}>
+                <table className="responsive-table" style={{ borderSpacing: 0 }}>
                   <thead style={{ position: 'sticky', top: 0, zIndex: 1, background: '#F8FAFC' }}>
                     <tr>
                       <th style={{ ...thStyle, fontSize: '13px', padding: '12px' }}>일자</th>
@@ -1092,11 +1094,11 @@ function App() {
                     ) : (
                       onsiteSales.map(s => (
                         <tr key={s.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }}>{new Date(s.created_at).toLocaleDateString()}</td>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }}>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px' }} data-label="일자">{new Date(s.created_at).toLocaleDateString()}</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'left' }} data-label="판매내용">
                             <div style={{ fontWeight: 'bold' }}>{getShortSummary(s.sale_items, s.items_summary)}</div>
                           </td>
-                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }}>{(s.total_amount || 0).toLocaleString()}원</td>
+                          <td style={{ ...tdStyle, fontSize: '13px', padding: '10px', textAlign: 'right', fontWeight: 'bold' }} data-label="금액">{(s.total_amount || 0).toLocaleString()}원</td>
                         </tr>
                       ))
                     )}
@@ -1107,7 +1109,7 @@ function App() {
           </div>
         </section>
       ) : (
-        <section style={{ ...listSectionStyle, display: 'flex', gap: '30px', padding: '30px' }}>
+        <section style={listSectionStyle} className="onsite-layout">
           {/* 상품 선택 영역 (좌측) */}
           <div style={{ flex: 2 }}>
             <div style={{ ...sectionHeaderStyle, marginBottom: '20px' }}>
@@ -1236,10 +1238,10 @@ const thumbnailStyle = { width: '80px', height: '80px', borderRadius: '12px', ob
 const statusBadgeStyle = (status) => {
   const styles = { on_sale: { bg: '#DCFCE7', color: '#166534' }, sold_out: { bg: '#FEE2E2', color: '#991B1B' }, hidden: { bg: '#F3F4F6', color: '#374151' } };
   const current = styles[status] || { bg: '#F1F5F9', color: '#475569' };
-  return { padding: '8px 16px', borderRadius: '30px', fontSize: '14px', fontWeight: '900', background: current.bg, color: current.color, display: 'inline-block', border: `2px solid ${current.color}`, whiteSpace: 'nowrap' };
+  return { background: current.bg, color: current.color, border: `2px solid ${current.color}` };
 };
-const editBtnStyle = { padding: '8px 16px', background: '#DBEAFE', border: '2px solid #3B82F6', borderRadius: '8px', marginRight: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '800', color: '#1E40AF' };
-const deleteBtnStyle = { padding: '8px 16px', background: '#FEE2E2', border: '2px solid #EF4444', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '800', color: '#B91C1C', whiteSpace: 'nowrap' };
+const editBtnStyle = { background: '#DBEAFE', border: '2px solid #3B82F6', color: '#1E40AF' };
+const deleteBtnStyle = { background: '#FEE2E2', border: '2px solid #EF4444', color: '#B91C1C' };
 const modalOverlayStyle = { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0, 0, 0, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 };
 const modalContentStyle = { background: 'white', padding: '30px', borderRadius: '16px', width: '90%', maxWidth: '450px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)' };
 const tabContainerStyle = { display: 'flex', gap: '10px', marginBottom: '30px', borderBottom: '2px solid #F1F5F9', paddingBottom: '10px' };
