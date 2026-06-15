@@ -12,6 +12,42 @@ img, button, input, select, textarea {
 body {
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
+  width: 100%;
+}
+
+/* Force lock scroll when onsite is active - helper class if needed */
+body.onsite-active {
+  overflow: hidden !important;
+  height: 100vh !important;
+  position: fixed;
+}
+
+.onsite-product-card {
+  height: 230px !important; /* Reduced from 280px for tighter PC layout */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Onsite Card Content Fix */
+.onsite-product-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  font-size: 13px;
+  color: #1E293B;
+  line-height: 1.3;
+  margin-bottom: 5px;
+  min-height: 34px; /* Space for 2 lines */
+}
+
+.onsite-product-info-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Button & Badge Base Styles */
@@ -68,6 +104,51 @@ body {
   padding: 30px;
 }
 
+/* Ellipsis truncation for long text */
+.text-truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+@media (min-width: 769px) {
+  .text-truncate {
+    display: inline-block;
+    max-width: 400px; /* Generous for desktop */
+  }
+}
+
+.price-cell {
+  white-space: nowrap !important;
+}
+
+/* Order Item row in expanded details */
+.order-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  width: 100%;
+}
+
+.order-item-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  min-width: 0; /* Allow flex item to shrink for ellipsis */
+}
+
+.order-item-price {
+  white-space: nowrap;
+  color: #64748B;
+  flex-shrink: 0;
+  text-align: right;
+}
+
 /* Responsive Table -> Cards on Mobile */
 .responsive-table {
   width: 100%;
@@ -97,6 +178,99 @@ body {
   .modal-content {
     width: 95% !important;
     padding: 20px !important;
+  }
+
+  /* Onsite layout mobile tweaks */
+  .onsite-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 15px !important;
+    padding: 10px !important;
+  }
+
+  .onsite-product-card {
+    height: auto !important;
+    min-height: 220px !important;
+  }
+
+  .onsite-cart-sidebar {
+    display: none !important; /* Hide default sidebar on mobile */
+  }
+
+  /* Floating Cart Button */
+  .floating-cart-btn {
+    display: flex !important;
+    position: fixed;
+    bottom: 100px; /* Above mobile tab bar */
+    right: 20px;
+    width: 60px;
+    height: 60px;
+    background: #007BFF;
+    color: white;
+    border-radius: 50%;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 4px 15px rgba(0,123,255,0.4);
+    z-index: 950;
+    border: none;
+    cursor: pointer;
+  }
+
+  .cart-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: #EF4444;
+    color: white;
+    font-size: 12px;
+    font-weight: 800;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: 2px solid white;
+  }
+
+  /* Mobile Cart Modal */
+  .mobile-cart-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    z-index: 1100;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+  }
+
+  .mobile-cart-content {
+    background: #F8FAFC;
+    width: 100%;
+    max-height: 80vh;
+    border-radius: 20px 20px 0 0;
+    padding: 25px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .close-cart-btn {
+    align-self: center;
+    width: 40px;
+    height: 5px;
+    background: #CBD5E1;
+    border-radius: 3px;
+    margin-bottom: 20px;
+    border: none;
+    padding: 0;
+  }
+
+  /* Existing card adjustments for mobile grid */
+  .onsite-product-card img {
+    height: 100px !important;
   }
 
   /* Transform Tabs into Mobile Bottom Navigation */
@@ -148,6 +322,11 @@ body {
     flex-direction: column;
     padding: 15px !important;
     gap: 15px;
+  }
+
+  .list-section {
+    padding: 20px 15px !important;
+    border-radius: 12px !important;
   }
 
   /* Search headers flex adjustment to prevent breakout */
@@ -235,14 +414,35 @@ body {
   }
 
   /* For cells with custom layouts, ensure right alignment of the content */
-  .responsive-table td > div:not(.action-btn-group),
+  .responsive-table td > div:not(.action-btn-group):not(.no-flex-mobile),
   .responsive-table td > span:not(.text-truncate):not(.status-badge) {
     text-align: right;
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    word-break: break-word; /* Prevent long words from breaking layout */
+    word-break: break-all; /* More aggressive break for long IDs */
+  }
+
+  /* Exempt expanded details from global mobile td styles */
+  .responsive-table td.expanded-details-td {
+    display: block !important;
+    text-align: left !important;
+    padding: 5px 10px 15px 10px !important;
+    background: #F8FAFC !important;
+    border-bottom: 1px solid #E2E8F0 !important;
+  }
+
+  .responsive-table td.expanded-details-td:before {
+    display: none !important;
+  }
+
+  .responsive-table td.expanded-details-td > div {
+    display: flex !important;
+    align-items: stretch !important;
+    text-align: left !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
   
   /* Keep action buttons horizontal */
