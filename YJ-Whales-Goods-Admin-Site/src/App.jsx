@@ -1109,9 +1109,9 @@ function App() {
           </div>
         </section>
       ) : (
-        <section style={listSectionStyle} className="onsite-layout">
+        <section style={{ ...listSectionStyle, display: 'flex', gap: '30px', padding: '30px', height: 'calc(100vh - 250px)', minHeight: '700px' }} className="onsite-layout">
           {/* 상품 선택 영역 (좌측) */}
-          <div style={{ flex: 2 }}>
+          <div style={{ flex: 2, display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0 }}>
             <div style={{ ...sectionHeaderStyle, marginBottom: '20px' }}>
               <h2 style={{ ...sectionTitleStyle, margin: 0 }}>판매 상품 선택</h2>
               <input 
@@ -1122,23 +1122,61 @@ function App() {
                 onChange={(e) => setOnsiteSearchQuery(e.target.value)}
               />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '15px', maxHeight: '650px', overflowY: 'auto', paddingRight: '10px' }}>
+            <div style={{ 
+              display: 'grid', 
+              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', 
+              gap: '30px',
+              flex: 1, 
+              overflowY: 'auto', 
+              padding: '20px', 
+              minHeight: 0, 
+              alignContent: 'start' 
+            }}>
               {filteredOnsiteProducts.map(product => (
                 <div 
                   key={product.id} 
                   onClick={() => handleAddToOnsiteCart(product)}
                   style={{ 
                     ...onsiteProductCardStyle, 
+                    display: 'flex',
+                    flexDirection: 'column',
                     opacity: product.inventory <= 0 ? 0.6 : 1,
-                    cursor: product.inventory <= 0 ? 'not-allowed' : 'pointer'
+                    cursor: product.inventory <= 0 ? 'not-allowed' : 'pointer',
+                    width: '100%',
+                    height: '280px', // 높이를 고정하여 정사각형 모형 유지 및 넘침 방지
+                    position: 'relative',
+                    overflow: 'hidden',
+                    marginBottom: '10px' // 그리드 갭 외에 추가적인 하단 마진 부여
                   }}
                 >
-                  <img src={product.img || DEFAULT_IMG} style={onsiteThumbStyle} alt={product.name} />
-                  <div style={{ padding: '10px' }}>
-                    <div style={{ fontWeight: 'bold', fontSize: '14px', marginBottom: '5px', height: '40px', overflow: 'hidden' }}>{product.name}</div>
-                    <div style={{ color: '#007BFF', fontWeight: '800', fontSize: '15px' }}>{product.price.toLocaleString()}원</div>
-                    <div style={{ fontSize: '12px', color: product.inventory <= 5 ? '#EF4444' : '#64748B', marginTop: '5px' }}>
-                      재고: {product.inventory}개
+                  {/* 이미지 영역 (고정 높이) */}
+                  <div style={{ height: '120px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F8FAFC', padding: '15px' }}>
+                    <img 
+                      src={product.img || DEFAULT_IMG} 
+                      style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} 
+                      alt={product.name} 
+                    />
+                  </div>
+                  {/* 정보 영역 (고정 높이) */}
+                  <div style={{ flex: 1, padding: '15px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: '#FFFFFF', borderTop: '1px solid #F1F5F9' }}>
+                    <div style={{ 
+                      fontWeight: '700', 
+                      fontSize: '14px', 
+                      color: '#1E293B', 
+                      lineHeight: '1.4', 
+                      maxHeight: '40px',
+                      overflowY: 'auto',
+                      wordBreak: 'keep-all'
+                    }}>
+                      {product.name}
+                    </div>
+                    <div>
+                      <div style={{ color: '#007BFF', fontWeight: '800', fontSize: '18px' }}>
+                        {product.price.toLocaleString()}원
+                      </div>
+                      <div style={{ fontSize: '12px', color: product.inventory <= 5 ? '#EF4444' : '#64748B', fontWeight: '700', marginTop: '4px' }}>
+                        재고: {product.inventory?.toLocaleString() || 0}개
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1147,24 +1185,24 @@ function App() {
           </div>
 
           {/* 결제 대기 리스트 (우측) */}
-          <div style={{ flex: 1, background: '#F8FAFC', borderRadius: '15px', padding: '25px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '20px', fontSize: '20px', fontWeight: '800', display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ flex: 1, background: '#F8FAFC', borderRadius: '15px', padding: '25px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0 }}>
+            <h3 style={{ marginTop: 0, marginBottom: '20px', fontSize: '20px', fontWeight: '800', display: 'flex', justifyContent: 'space-between', color: '#1E293B' }}>
               결제 리스트 <span>{onsiteCart.length}건</span>
             </h3>
             
-            <div style={{ flex: 1, overflowY: 'auto', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ flex: 1, overflowY: 'auto', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '10px', minHeight: 0 }}>
               {onsiteCart.length === 0 ? (
                 <div style={{ textAlign: 'center', color: '#94A3B8', marginTop: '50px' }}>상품을 선택해주세요.</div>
               ) : (
                 onsiteCart.map(item => (
                   <div key={item.id} style={cartItemStyle}>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '14px', fontWeight: 'bold' }}>{item.name}</div>
-                      <div style={{ fontSize: '13px', color: '#64748B' }}>{(item.price * item.quantity).toLocaleString()}원</div>
+                      <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1E293B' }}>{item.name}</div>
+                      <div style={{ fontSize: '13px', color: '#64748B', fontWeight: '600' }}>{(item.price * item.quantity).toLocaleString()}원</div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <button onClick={() => handleUpdateOnsiteCartQty(item.id, item.quantity - 1)} style={qtyBtnStyle}>-</button>
-                      <span style={{ fontWeight: 'bold', minWidth: '20px', textAlign: 'center' }}>{item.quantity}</span>
+                      <span style={{ fontWeight: 'bold', minWidth: '20px', textAlign: 'center', color: '#1E293B' }}>{item.quantity}</span>
                       <button onClick={() => handleAddToOnsiteCart(item)} style={qtyBtnStyle}>+</button>
                       <button onClick={() => handleRemoveFromOnsiteCart(item.id)} style={{ ...qtyBtnStyle, color: '#EF4444', marginLeft: '5px' }}>×</button>
                     </div>
@@ -1175,7 +1213,7 @@ function App() {
 
             <div style={{ borderTop: '2px solid #E2E8F0', paddingTop: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '20px' }}>
-                <span style={{ fontSize: '16px', fontWeight: 'bold' }}>총 합계 금액</span>
+                <span style={{ fontSize: '16px', fontWeight: 'bold', color: '#475569' }}>총 합계 금액</span>
                 <span style={{ fontSize: '22px', fontWeight: '900', color: '#007BFF' }}>{totalOnsiteAmount.toLocaleString()}원</span>
               </div>
               <button 
