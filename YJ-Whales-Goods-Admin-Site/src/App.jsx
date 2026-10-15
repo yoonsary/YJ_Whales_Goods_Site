@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabase';
+import { uploadToR2 } from './r2';
 import Modal from './components/Modal';
 import './App.css';
 
@@ -442,15 +443,7 @@ function App() {
     
     setUploading(true);
     try {
-      const fileExt = imageFile.name.split('.').pop();
-      const fileName = `prod_${Date.now()}.${fileExt}`;
-      const { data, error } = await supabase.storage
-        .from('product-images')
-        .upload(fileName, imageFile);
-      if (error) throw error;
-      const { data: { publicUrl } } = supabase.storage
-        .from('product-images')
-        .getPublicUrl(fileName);
+      const publicUrl = await uploadToR2(imageFile);
       return publicUrl;
     } catch (error) {
       console.error("Upload error:", error);

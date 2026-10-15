@@ -1,0 +1,8 @@
+# Local image migration backup
+migrated_images/
+
+# Local screenshots and temp files
+/*.png
+
+# Submodule / separate repo
+giveaway-bot/
