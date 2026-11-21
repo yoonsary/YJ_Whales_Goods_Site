@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 const IMAGE_TYPES = {
   'image/jpeg': 'jpg',
@@ -11,6 +11,7 @@ const encodeRfc3986 = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (
 );
 
 const hmac = (key, value, encoding) => createHmac('sha256', key).update(value).digest(encoding);
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 function createPresignedPutUrl({ accountId, accessKeyId, secretAccessKey, bucket, key, contentType }) {
   const host = `${accountId}.r2.cloudflarestorage.com`;
@@ -36,7 +37,7 @@ function createPresignedPutUrl({ accountId, accessKeyId, secretAccessKey, bucket
   ].join('\n');
   const stringToSign = [
     'AWS4-HMAC-SHA256', amzDate, scope,
-    hmac(Buffer.from(`AWS4${secretAccessKey}`), canonicalRequest, 'hex')
+    sha256(canonicalRequest)
   ].join('\n');
   const dateKey = hmac(Buffer.from(`AWS4${secretAccessKey}`), dateStamp);
   const regionKey = hmac(dateKey, 'auto');
