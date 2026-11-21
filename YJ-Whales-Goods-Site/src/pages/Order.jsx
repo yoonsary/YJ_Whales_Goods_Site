@@ -126,7 +126,7 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
     } else {
       // 스크립트 동적 로드 fallback
       const script = document.createElement('script');
-      script.src = '//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+      script.src = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
       script.onload = () => openPostcode();
       script.onerror = () => showAlert('우편번호 서비스를 불러올 수 없습니다. 우편번호와 주소를 직접 입력해 주세요.');
       document.head.appendChild(script);
