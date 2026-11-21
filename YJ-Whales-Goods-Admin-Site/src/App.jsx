@@ -21,6 +21,9 @@ function App() {
   const [onsiteSales, setOnsiteSales] = useState([]); // 현장 판매 기록 (수익 확인용)
   const [revenueStats, setRevenueStats] = useState({ online: 0, onsite: 0, total: 0 });
   
+  // 주문 방식 필터 상태 ('all' | 'delivery' | 'pickup')
+  const [orderTypeFilter, setOrderTypeFilter] = useState('all');
+
   // 검색 및 페이지네이션 상태
   const [searchQuery, setSearchQuery] = useState(''); // 주문자 검색용
   const [productSearchQuery, setProductSearchQuery] = useState(''); // 상품명 검색용
@@ -369,16 +372,110 @@ function App() {
     });
   };
 
+  // 통판 여부 판별 헬퍼
+  const isDeliveryOrder = (order) => {
+    return order.order_type === 'delivery' || 
+           (order.pickup_event && order.pickup_event.includes('통판')) ||
+           (order.memo && order.memo.includes('[통판')) ||
+           (order.memo && order.memo.includes('[📦 통판')) ||
+           !!order.address;
+  };
+
+  // 배송지 정보 추출 헬퍼 (신규 컬럼 또는 memo fallback 지원)
+  const getDeliveryDetails = (order) => {
+    if (order.address) {
+      return {
+        recipientName: order.recipient_name || order.buyer_name,
+        recipientPhone: order.recipient_phone || order.phone,
+        postalCode: order.postal_code || '',
+        address: order.address,
+        addressDetail: order.address_detail || '',
+        deliveryMemo: order.delivery_memo || ''
+      };
+    }
+    if (order.memo && (order.memo.includes('[통판') || order.memo.includes('[📦 통판'))) {
+      const memoText = order.memo;
+      const nameMatch = memoText.match(/수령인:\s*([^\n|]+)|받는사람:\s*([^\n|]+)/);
+      const phoneMatch = memoText.match(/연락처:\s*([^\n|]+)/);
+      const postalMatch = memoText.match(/우편번호:\s*([^\n|]+)|\[(\d{5})\]/);
+      const addrMatch = memoText.match(/주소:\s*(?:\[([^\]]*)\])?\s*([^\n]+)/);
+      const reqMatch = memoText.match(/배송요청:\s*([^\n]+)|요청사항:\s*([^\n]+)/);
+      
+      return {
+        recipientName: (nameMatch ? (nameMatch[1] || nameMatch[2]) : order.buyer_name)?.trim(),
+        recipientPhone: (phoneMatch ? phoneMatch[1] : order.phone)?.trim(),
+        postalCode: (postalMatch ? (postalMatch[1] || postalMatch[2]) : '')?.trim(),
+        address: (addrMatch ? addrMatch[2] : '')?.trim(),
+        addressDetail: '',
+        deliveryMemo: (reqMatch ? (reqMatch[1] || reqMatch[2]) : '')?.trim()
+      };
+    }
+    return null;
+  };
+
+  // 배송 정보 클립보드 복사 헬퍼
+  const handleCopyDeliveryInfo = (order, e) => {
+    if (e) e.stopPropagation();
+    const d = getDeliveryDetails(order);
+    if (!d) {
+      showAlert('배송지 정보가 없습니다.');
+      return;
+    }
+
+    const copyText = `[주문번호: ${order.order_no}]\n수령인: ${d.recipientName}\n연락처: ${d.recipientPhone}\n우편번호: ${d.postalCode}\n주소: ${d.address} ${d.addressDetail}${d.deliveryMemo ? `\n배송요청: ${d.deliveryMemo}` : ''}`;
+    
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(copyText).then(() => {
+        showAlert('배송지 정보가 클립보드에 복사되었습니다.');
+      }).catch(() => {
+        showAlert('복사에 실패했습니다.');
+      });
+    } else {
+      const textarea = document.createElement('textarea');
+      textarea.value = copyText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showAlert('배송지 정보가 클립보드에 복사되었습니다.');
+    }
+  };
+
   // 필터링 및 페이지네이션 로직
   const filteredProducts = products.filter(p => 
     p.name.toLowerCase().includes(productSearchQuery.toLowerCase())
   );
   
-  const filteredOrders = orders.filter(order => 
-    order.buyer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    order.order_no?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    order.depositor_name?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // 주문 분류별 건수 집계
+  const orderCounts = {
+    all: orders.length,
+    delivery: orders.filter(o => isDeliveryOrder(o)).length,
+    pickup: orders.filter(o => !isDeliveryOrder(o)).length,
+  };
+
+  const filteredOrders = orders.filter(order => {
+    const isDelivery = isDeliveryOrder(order);
+    
+    // 1. 주문 방식 필터
+    if (orderTypeFilter === 'delivery' && !isDelivery) return false;
+    if (orderTypeFilter === 'pickup' && isDelivery) return false;
+
+    // 2. 검색어 필터
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    const d = getDeliveryDetails(order);
+
+    return (
+      order.buyer_name?.toLowerCase().includes(q) ||
+      order.order_no?.toLowerCase().includes(q) ||
+      order.depositor_name?.toLowerCase().includes(q) ||
+      order.phone?.includes(q) ||
+      order.pickup_event?.toLowerCase().includes(q) ||
+      d?.recipientName?.toLowerCase().includes(q) ||
+      d?.recipientPhone?.includes(q) ||
+      d?.address?.toLowerCase().includes(q)
+    );
+  });
 
   const paginatedProducts = filteredProducts.slice((productsPage - 1) * ITEMS_PER_PAGE, productsPage * ITEMS_PER_PAGE);
   const paginatedOrders = filteredOrders.slice((ordersPage - 1) * ITEMS_PER_PAGE, ordersPage * ITEMS_PER_PAGE);
@@ -960,147 +1057,320 @@ function App() {
           <div style={sectionHeaderStyle}>
             <h2 style={{ ...sectionTitleStyle, margin: 0 }}>주문 내역 관리 리스트</h2>
             <div className="section-header-controls" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <input type="text" placeholder="주문자, 입금자 검색" style={{ ...inputStyle, padding: '8px 15px', width: '200px', fontSize: '14px' }} value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setOrdersPage(1); }} />
-              <div style={{ width: '120px' }}></div>
+              <input 
+                type="text" 
+                placeholder="주문자, 입금자, 수령인, 주소 검색" 
+                style={{ ...inputStyle, padding: '8px 15px', width: '250px', fontSize: '14px' }} 
+                value={searchQuery} 
+                onChange={(e) => { setSearchQuery(e.target.value); setOrdersPage(1); }} 
+              />
             </div>
           </div>
+
+          {/* 주문 구분 서브 탭 (전체 / 통판 / 현장수령) */}
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
+            <button 
+              type="button"
+              onClick={() => { setOrderTypeFilter('all'); setOrdersPage(1); }}
+              style={{
+                padding: '8px 18px',
+                borderRadius: '20px',
+                fontSize: '14px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                border: orderTypeFilter === 'all' ? '2px solid #007BFF' : '1px solid #CBD5E1',
+                background: orderTypeFilter === 'all' ? '#007BFF' : '#FFFFFF',
+                color: orderTypeFilter === 'all' ? '#FFFFFF' : '#64748B',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              전체 주문 ({orderCounts.all})
+            </button>
+            <button 
+              type="button"
+              onClick={() => { setOrderTypeFilter('delivery'); setOrdersPage(1); }}
+              style={{
+                padding: '8px 18px',
+                borderRadius: '20px',
+                fontSize: '14px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                border: orderTypeFilter === 'delivery' ? '2px solid #2563EB' : '1px solid #CBD5E1',
+                background: orderTypeFilter === 'delivery' ? '#EFF6FF' : '#FFFFFF',
+                color: orderTypeFilter === 'delivery' ? '#1D4ED8' : '#64748B',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              통판 / 택배 ({orderCounts.delivery})
+            </button>
+            <button 
+              type="button"
+              onClick={() => { setOrderTypeFilter('pickup'); setOrdersPage(1); }}
+              style={{
+                padding: '8px 18px',
+                borderRadius: '20px',
+                fontSize: '14px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                border: orderTypeFilter === 'pickup' ? '2px solid #7E22CE' : '1px solid #CBD5E1',
+                background: orderTypeFilter === 'pickup' ? '#F3E8FF' : '#FFFFFF',
+                color: orderTypeFilter === 'pickup' ? '#7E22CE' : '#64748B',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              현장 수령 ({orderCounts.pickup})
+            </button>
+          </div>
+
           {loading ? <p>로딩 중...</p> : filteredOrders.length === 0 ? <p style={emptyMsgStyle}>{searchQuery ? '검색 결과가 없습니다.' : '접수된 주문이 없습니다.'}</p> : (
             <>
               <div style={{ ...tableWrapperStyle }}>
                 <table className="responsive-table" style={{ ...tableStyle }}>
                   <thead>
                     <tr style={tableHeaderRowStyle}>
-                      <th style={{ ...thStyle, width: '160px', textAlign: 'left' }}>주문번호/일자</th>
-                      <th style={{ ...thStyle, width: '100px', textAlign: 'left' }}>주문자</th>
+                      <th style={{ ...thStyle, width: '150px', textAlign: 'left' }}>주문번호/일자</th>
+                      <th style={{ ...thStyle, width: '90px' }}>구분</th>
+                      <th style={{ ...thStyle, width: '120px', textAlign: 'left' }}>주문자</th>
+                      <th style={{ ...thStyle, width: '220px', textAlign: 'left' }}>수령 / 배송지</th>
                       <th style={{ ...thStyle, textAlign: 'left' }}>판매내용</th>
-                      <th style={{ ...thStyle, width: '120px' }}>결제금액</th>
+                      <th style={{ ...thStyle, width: '110px' }}>결제금액</th>
                       <th style={{ ...thStyle, width: '130px' }}>주문상태</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedOrders.map(order => (
-                      <React.Fragment key={order.id}>
-                        <tr 
-                          style={{ ...trStyle, cursor: 'pointer', background: expandedOrderId === order.id ? '#F8FAFC' : '#FFFFFF' }}
-                          onClick={() => setExpandedOrderId(expandedOrderId === order.id ? null : order.id)}
-                        >
-                          <td style={{ ...tdStyle, textAlign: 'left' }} data-label="주문번호/일자">
-                            <div className="no-flex-mobile">
-                              <span style={orderNoStyle}>{order.order_no}</span><br/>
-                              <span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()}</span>
-                            </div>
-                          </td>
-                          <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 'bold', fontSize: '15px', color: '#1E293B' }} data-label="주문자">{order.buyer_name}</td>
-                          <td style={{ ...tdStyle, textAlign: 'left' }} data-label="판매내용">
-                            <div className="text-truncate" style={{ ...itemsSummaryStyle, fontSize: '13px', color: '#64748B', maxWidth: '300px' }}>
-                              {(() => {
-                                let items = order.order_items;
-                                if (typeof items === 'string') {
-                                  try { items = JSON.parse(items); } catch (e) { items = null; }
-                                }
-                                if (Array.isArray(items) && items.length > 0) {
-                                  const firstItem = items[0].name;
-                                  const count = items.length;
-                                  return count > 1 ? `${firstItem} 외 ${count - 1}건` : firstItem;
-                                }
-                                return order.items_summary;
-                              })()}
-                            </div>
-                          </td>
-                          <td className="price-cell" style={{ ...tdStyle, fontWeight: '700' }} data-label="결제금액">{order.total_amount.toLocaleString()}원</td>
-                          <td style={tdStyle} onClick={(e) => e.stopPropagation()} data-label="주문상태">
-                            <select 
-                              value={order.status} 
-                              onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} 
-                              style={statusSelectStyle(order.status)}
-                            >
-                              <option value="pending">입금 확인중</option>
-                              <option value="completed">결제 완료</option>
-                              <option value="cancelled">주문 취소</option>
-                            </select>
-                          </td>
-                        </tr>
-                        {expandedOrderId === order.id && (
-                          <tr>
-                            <td colSpan="5" className="expanded-details-td" style={{ padding: '0 20px 20px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC' }}>
-                              <div style={{ 
-                                background: '#FFFFFF', 
-                                padding: '20px', 
-                                borderRadius: '12px', 
-                                border: '1px solid #E2E8F0',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '15px'
+                    {paginatedOrders.map(order => {
+                      const isDelivery = isDeliveryOrder(order);
+                      const deliveryDetails = isDelivery ? getDeliveryDetails(order) : null;
+
+                      return (
+                        <React.Fragment key={order.id}>
+                          <tr 
+                            style={{ ...trStyle, cursor: 'pointer', background: expandedOrderId === order.id ? '#F8FAFC' : '#FFFFFF' }}
+                            onClick={() => setExpandedOrderId(expandedOrderId === order.id ? null : order.id)}
+                          >
+                            <td style={{ ...tdStyle, textAlign: 'left' }} data-label="주문번호/일자">
+                              <div className="no-flex-mobile">
+                                <span style={orderNoStyle}>{order.order_no}</span><br/>
+                                <span style={orderDateStyle}>{new Date(order.created_at).toLocaleDateString()}</span>
+                              </div>
+                            </td>
+
+                            <td style={tdStyle} data-label="구분">
+                              <span style={{
+                                display: 'inline-block',
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                fontSize: '11px',
+                                fontWeight: '800',
+                                background: isDelivery ? '#EFF6FF' : '#F3E8FF',
+                                color: isDelivery ? '#1D4ED8' : '#7E22CE',
+                                border: `1px solid ${isDelivery ? '#BFDBFE' : '#E9D5FF'}`
                               }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F5F9', paddingBottom: '10px' }}>
-                                  <span style={{ fontWeight: '800', color: '#1E293B' }}>주문 상세 정보</span>
-                                  <button 
-                                    onClick={() => handleDeleteOrder(order.id)} 
-                                    style={{ ...deleteBtnStyle, padding: '4px 10px', fontSize: '12px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}
-                                  >
-                                    주문 삭제
-                                  </button>
+                                {isDelivery ? '통판' : '현장'}
+                              </span>
+                            </td>
+
+                            <td style={{ ...tdStyle, textAlign: 'left' }} data-label="주문자">
+                              <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#1E293B' }}>{order.buyer_name}</div>
+                              {order.depositor_name && order.depositor_name !== order.buyer_name && (
+                                <div style={{ fontSize: '11px', color: '#64748B' }}>입금: {order.depositor_name}</div>
+                              )}
+                            </td>
+
+                            <td style={{ ...tdStyle, textAlign: 'left' }} data-label="수령/배송지">
+                              {isDelivery && deliveryDetails ? (
+                                <div style={{ fontSize: '12px', color: '#334155' }}>
+                                  <div style={{ fontWeight: '700', color: '#1E40AF' }}>
+                                    {deliveryDetails.recipientName} ({deliveryDetails.recipientPhone})
+                                  </div>
+                                  <div className="text-truncate" style={{ color: '#64748B', maxWidth: '200px' }} title={`${deliveryDetails.postalCode ? `[${deliveryDetails.postalCode}] ` : ''}${deliveryDetails.address} ${deliveryDetails.addressDetail}`}>
+                                    {deliveryDetails.postalCode ? `[${deliveryDetails.postalCode}] ` : ''}{deliveryDetails.address}
+                                  </div>
                                 </div>
-                                
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px' }}>
-                                  <div>
-                                    <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>입금자명 / 연락처</div>
-                                    <div style={{ fontWeight: '700', color: '#334155' }}>{order.depositor_name} / {order.phone}</div>
+                              ) : (
+                                <div style={{ fontSize: '12px', color: '#7E22CE', fontWeight: '600' }}>
+                                  {order.pickup_event || '현장 수령'}
+                                </div>
+                              )}
+                            </td>
+
+                            <td style={{ ...tdStyle, textAlign: 'left' }} data-label="판매내용">
+                              <div className="text-truncate" style={{ ...itemsSummaryStyle, fontSize: '13px', color: '#64748B', maxWidth: '280px' }}>
+                                {(() => {
+                                  let items = order.order_items;
+                                  if (typeof items === 'string') {
+                                    try { items = JSON.parse(items); } catch (e) { items = null; }
+                                  }
+                                  if (Array.isArray(items) && items.length > 0) {
+                                    const firstItem = items[0].name;
+                                    const count = items.length;
+                                    return count > 1 ? `${firstItem} 외 ${count - 1}건` : firstItem;
+                                  }
+                                  return order.items_summary;
+                                })()}
+                              </div>
+                            </td>
+                            <td className="price-cell" style={{ ...tdStyle, fontWeight: '700' }} data-label="결제금액">{order.total_amount.toLocaleString()}원</td>
+                            <td style={tdStyle} onClick={(e) => e.stopPropagation()} data-label="주문상태">
+                              <select 
+                                value={order.status} 
+                                onChange={(e) => handleStatusChangeClick(order.id, e.target.value)} 
+                                style={statusSelectStyle(order.status)}
+                              >
+                                <option value="pending">입금 확인중</option>
+                                <option value="completed">결제 완료</option>
+                                <option value="cancelled">주문 취소</option>
+                              </select>
+                            </td>
+                          </tr>
+                          {expandedOrderId === order.id && (
+                            <tr>
+                              <td colSpan="7" className="expanded-details-td" style={{ padding: '0 20px 20px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC' }}>
+                                <div style={{ 
+                                  background: '#FFFFFF', 
+                                  padding: '20px', 
+                                  borderRadius: '12px', 
+                                  border: '1px solid #E2E8F0',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '15px'
+                                }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #F1F5F9', paddingBottom: '10px' }}>
+                                    <span style={{ fontWeight: '800', color: '#1E293B', fontSize: '16px' }}>
+                                      주문 상세 정보 <span style={{ fontSize: '13px', fontWeight: 'normal', color: isDelivery ? '#1D4ED8' : '#7E22CE' }}>({isDelivery ? '통판 / 택배배송' : '현장 수령'})</span>
+                                    </span>
+                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                      {isDelivery && deliveryDetails && (
+                                        <button 
+                                          type="button"
+                                          onClick={(e) => handleCopyDeliveryInfo(order, e)} 
+                                          style={{ ...smallRegisterBtnStyle, padding: '4px 10px', fontSize: '12px', background: '#0284C7' }}
+                                        >
+                                          배송 정보 복사
+                                        </button>
+                                      )}
+                                      <button 
+                                        type="button"
+                                        onClick={() => handleDeleteOrder(order.id)} 
+                                        style={{ ...deleteBtnStyle, padding: '4px 10px', fontSize: '12px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}
+                                      >
+                                        주문 삭제
+                                      </button>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>수령 희망 행사</div>
-                                    <div style={{ fontWeight: '700', color: '#3B82F6' }}>📍 {order.pickup_event || '미지정'}</div>
-                                  </div>
-                                  {order.discord_username && (
+
+                                  {/* 통판 배송지 상세 박스 */}
+                                  {isDelivery && deliveryDetails && (
+                                    <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', padding: '15px' }}>
+                                      <div style={{ fontWeight: '800', color: '#1E40AF', marginBottom: '10px', fontSize: '14px' }}>
+                                        통판 배송지 정보
+                                      </div>
+                                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', fontSize: '13px' }}>
+                                        <div>
+                                          <span style={{ color: '#64748B' }}>받는 사람: </span>
+                                          <strong>{deliveryDetails.recipientName}</strong>
+                                        </div>
+                                        <div>
+                                          <span style={{ color: '#64748B' }}>받는 사람 연락처: </span>
+                                          <strong>{deliveryDetails.recipientPhone}</strong>
+                                        </div>
+                                        <div>
+                                          <span style={{ color: '#64748B' }}>우편번호: </span>
+                                          <strong>{deliveryDetails.postalCode || '미입력'}</strong>
+                                        </div>
+                                        <div style={{ gridColumn: '1 / -1' }}>
+                                          <span style={{ color: '#64748B' }}>배송 주소: </span>
+                                          <strong style={{ color: '#0A2540' }}>{deliveryDetails.address} {deliveryDetails.addressDetail}</strong>
+                                        </div>
+                                        {deliveryDetails.deliveryMemo && (
+                                          <div style={{ gridColumn: '1 / -1', color: '#2563EB' }}>
+                                          <span style={{ color: '#64748B' }}>배송 메모: </span>
+                                          {deliveryDetails.deliveryMemo}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* 현장 수령 정보 박스 */}
+                                  {!isDelivery && (
+                                    <div style={{ background: '#FAF5FF', border: '1px solid #E9D5FF', borderRadius: '10px', padding: '15px' }}>
+                                      <div style={{ fontWeight: '800', color: '#7E22CE', marginBottom: '8px', fontSize: '14px' }}>
+                                        현장 수령 행사 정보
+                                      </div>
+                                      <div style={{ fontSize: '13px', color: '#1E293B' }}>
+                                        <strong>수령 희망 행사: </strong>{order.pickup_event || '미지정'}
+                                      </div>
+                                    </div>
+                                  )}
+                                  
+                                  {/* 주문자 기본 정보 */}
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
                                     <div>
-                                      <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>디스코드 계정</div>
-                                      <div style={{ fontWeight: '700', color: '#5865F2' }}>{order.discord_username}</div>
+                                      <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '3px' }}>주문자명 / 연락처</div>
+                                      <div style={{ fontWeight: '700', color: '#334155', fontSize: '13px' }}>{order.buyer_name} / {order.phone}</div>
+                                    </div>
+                                    <div>
+                                      <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '3px' }}>입금자명</div>
+                                      <div style={{ fontWeight: '700', color: '#334155', fontSize: '13px' }}>{order.depositor_name || order.buyer_name}</div>
+                                    </div>
+                                    {order.user_email && (
+                                      <div>
+                                        <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '3px' }}>이메일</div>
+                                        <div style={{ fontWeight: '700', color: '#334155', fontSize: '13px' }}>{order.user_email}</div>
+                                      </div>
+                                    )}
+                                    {order.discord_username && (
+                                      <div>
+                                        <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '3px' }}>디스코드 계정</div>
+                                        <div style={{ fontWeight: '700', color: '#5865F2', fontSize: '13px' }}>{order.discord_username}</div>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div>
+                                    <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>주문 상품 목록</div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: '#F8FAFC', padding: '12px', borderRadius: '8px' }}>
+                                      {(() => {
+                                        let items = order.order_items;
+                                        if (typeof items === 'string') {
+                                          try { items = JSON.parse(items); } catch (e) { items = null; }
+                                        }
+                                        if (Array.isArray(items) && items.length > 0) {
+                                          return items.map((item, idx) => (
+                                            <div key={idx} className="order-item-row">
+                                              <span className="order-item-name">{item.name} x {item.quantity}</span>
+                                              <span className="order-item-price">{item.price ? `${(item.price * item.quantity).toLocaleString()}원` : ''}</span>
+                                            </div>
+                                          ));
+                                        }
+                                        return <div style={{ fontSize: '14px', color: '#64748B' }}>{order.items_summary}</div>;
+                                      })()}
+                                    </div>
+                                  </div>
+
+                                  {order.memo && !order.memo.includes('[📦 통판 배송 정보]') && !order.memo.includes('[통판 배송지 정보]') && (
+                                    <div>
+                                      <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>주문 메모</div>
+                                      <div style={{ ...memoStyle, margin: 0, whiteSpace: 'pre-wrap' }}>{order.memo}</div>
+                                    </div>
+                                  )}
+
+                                  {order.cancel_reason && order.status === 'cancelled' && (
+                                    <div>
+                                      <div style={{ fontSize: '12px', color: '#EF4444', marginBottom: '5px' }}>취소 사유</div>
+                                      <div style={{ padding: '10px', background: '#FEE2E2', color: '#B91C1C', borderRadius: '8px', fontSize: '13px' }}>
+                                        {order.cancel_reason}
+                                      </div>
                                     </div>
                                   )}
                                 </div>
-
-                                <div>
-                                  <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>주문 상품 목록</div>
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: '#F8FAFC', padding: '12px', borderRadius: '8px' }}>
-                                    {(() => {
-                                      let items = order.order_items;
-                                      if (typeof items === 'string') {
-                                        try { items = JSON.parse(items); } catch (e) { items = null; }
-                                      }
-                                      if (Array.isArray(items) && items.length > 0) {
-                                        return items.map((item, idx) => (
-                                          <div key={idx} className="order-item-row">
-                                            <span className="order-item-name">{item.name} x {item.quantity}</span>
-                                            <span className="order-item-price">{item.price ? `${(item.price * item.quantity).toLocaleString()}원` : ''}</span>
-                                          </div>
-                                        ));
-                                      }
-                                      return <div style={{ fontSize: '14px', color: '#64748B' }}>{order.items_summary}</div>;
-                                    })()}
-                                  </div>
-                                </div>
-
-                                {order.memo && (
-                                  <div>
-                                    <div style={{ fontSize: '12px', color: '#94A3B8', marginBottom: '5px' }}>주문 메모</div>
-                                    <div style={{ ...memoStyle, margin: 0, whiteSpace: 'pre-wrap' }}>📝 {order.memo}</div>
-                                  </div>
-                                )}
-
-                                {order.cancel_reason && order.status === 'cancelled' && (
-                                  <div>
-                                    <div style={{ fontSize: '12px', color: '#EF4444', marginBottom: '5px' }}>취소 사유</div>
-                                    <div style={{ padding: '10px', background: '#FEE2E2', color: '#B91C1C', borderRadius: '8px', fontSize: '13px' }}>
-                                      {order.cancel_reason}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    ))}
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -3,6 +3,18 @@ import { supabase } from '../supabase';
 
 const ITEMS_PER_PAGE = 10;
 
+const formatPhoneNumber = (value) => {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+  if (digits.startsWith('02')) {
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 5) return `${digits.slice(0, 2)}-${digits.slice(2)}`;
+    return `${digits.slice(0, 2)}-${digits.slice(2, digits.length - 4)}-${digits.slice(-4)}`;
+  }
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+  return `${digits.slice(0, 3)}-${digits.slice(3, digits.length - 4)}-${digits.slice(-4)}`;
+};
+
 const statusContainerStyle = {
   display: 'inline-block',
 };
@@ -83,6 +95,72 @@ function Inquiry({ user, showAlert }) {
 
   const toggleOrder = (orderId) => {
     setExpandedOrderId(expandedOrderId === orderId ? null : orderId);
+  };
+
+  const handleDeleteOrder = async (order) => {
+    if (!user || order.status !== 'cancelled') return;
+    if (!window.confirm('취소된 주문 내역을 삭제할까요? 삭제 후에는 복구할 수 없습니다.')) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .delete()
+        .eq('id', order.id)
+        .eq('discord_id', user.id)
+        .eq('status', 'cancelled')
+        .select('id')
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) {
+        showAlert('주문을 삭제할 수 없습니다. 데이터베이스의 삭제 권한을 확인해 주세요.', '오류');
+        return;
+      }
+
+      setOrders(prev => prev.filter(item => item.id !== order.id));
+      setExpandedOrderId(null);
+      showAlert('주문 내역을 삭제했습니다.');
+    } catch (error) {
+      console.error('Error deleting order:', error);
+      showAlert('주문 내역 삭제에 실패했습니다.', '오류');
+    }
+  };
+
+  const isDeliveryOrder = (order) => {
+    return order.order_type === 'delivery' || 
+           (order.pickup_event && order.pickup_event.includes('통판')) ||
+           (order.memo && order.memo.includes('[통판')) ||
+           !!order.address;
+  };
+
+  const getDeliveryDetails = (order) => {
+    if (order.address) {
+      return {
+        recipientName: order.recipient_name || order.buyer_name,
+        recipientPhone: order.recipient_phone || order.phone,
+        postalCode: order.postal_code || '',
+        address: order.address,
+        addressDetail: order.address_detail || '',
+        deliveryMemo: order.delivery_memo || ''
+      };
+    }
+    // Fallback: memo에서 추출
+    if (order.memo && order.memo.includes('[📦 통판 배송 정보]')) {
+      const memoText = order.memo;
+      const nameMatch = memoText.match(/받는사람:\s*([^\n]+)/);
+      const phoneMatch = memoText.match(/연락처:\s*([^\n]+)/);
+      const addrMatch = memoText.match(/주소:\s*(?:\[([^\]]*)\])?\s*([^\n]+)/);
+      const reqMatch = memoText.match(/배송요청:\s*([^\n]+)/);
+      return {
+        recipientName: nameMatch ? nameMatch[1].trim() : order.buyer_name,
+        recipientPhone: phoneMatch ? phoneMatch[1].trim() : order.phone,
+        postalCode: addrMatch && addrMatch[1] ? addrMatch[1].trim() : '',
+        address: addrMatch && addrMatch[2] ? addrMatch[2].trim() : '',
+        addressDetail: '',
+        deliveryMemo: reqMatch ? reqMatch[1].trim() : ''
+      };
+    }
+    return null;
   };
 
   const getSimplifiedSummary = (order) => {
@@ -184,67 +262,110 @@ function Inquiry({ user, showAlert }) {
     if (isMobile) {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-          {paginatedOrders.map(order => (
-            <div key={order.id} style={mobileOrderCardStyle(expandedOrderId === order.id, isUltraSmall)} onClick={() => toggleOrder(order.id)}>
-              <div style={mobileCardHeaderStyle}>
-                <span style={{...orderIdStyle, fontSize: isUltraSmall ? '11px' : '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{order.order_no}</span>
-                <span style={{...statusBadgeStyle(order.status), fontSize: isUltraSmall ? '9px' : '10px', padding: isUltraSmall ? '3px 6px' : '4px 8px', flexShrink: 0, marginLeft: '10px'}}>
-                  {order.status === 'pending' ? '확인중' : order.status === 'completed' ? '완료' : '취소'}
-                </span>
-              </div>
-              <div style={mobileCardBodyStyle}>
-                <div style={{ fontWeight: '700', fontSize: isUltraSmall ? '14px' : '15px', color: '#1E293B', marginBottom: '8px', lineHeight: '1.4' }}>
-                  {getSimplifiedSummary(order)}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: isUltraSmall ? '11px' : '12px', color: '#94A3B8', whiteSpace: 'nowrap', flexShrink: 0 }}>{new Date(order.created_at).toLocaleDateString()}</span>
-                  <span style={{ fontWeight: '900', color: '#0A2540', fontSize: isUltraSmall ? '15px' : '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                    {order.total_amount.toLocaleString()}원
+          {paginatedOrders.map(order => {
+            const isDelivery = isDeliveryOrder(order);
+            const deliveryDetails = isDelivery ? getDeliveryDetails(order) : null;
+
+            return (
+              <div key={order.id} style={mobileOrderCardStyle(expandedOrderId === order.id, isUltraSmall)} onClick={() => toggleOrder(order.id)}>
+                <div style={mobileCardHeaderStyle}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
+                    <span style={{
+                      display: 'inline-block',
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      fontSize: '10px',
+                      fontWeight: '800',
+                      background: isDelivery ? '#EFF6FF' : '#F3E8FF',
+                      color: isDelivery ? '#1D4ED8' : '#7E22CE',
+                      border: `1px solid ${isDelivery ? '#BFDBFE' : '#E9D5FF'}`
+                    }}>
+                      {isDelivery ? '📦 통판' : '🎪 현장수령'}
+                    </span>
+                    <span style={{...orderIdStyle, fontSize: isUltraSmall ? '11px' : '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{order.order_no}</span>
+                  </div>
+                  <span style={{...statusBadgeStyle(order.status), fontSize: isUltraSmall ? '9px' : '10px', padding: isUltraSmall ? '3px 6px' : '4px 8px', flexShrink: 0, marginLeft: '10px'}}>
+                    {order.status === 'pending' ? '확인중' : order.status === 'completed' ? '완료' : '취소'}
                   </span>
                 </div>
-              </div>
-              
-              {expandedOrderId === order.id && (
-                <div style={{ marginTop: '15px', borderTop: '1px solid #F1F5F9', paddingTop: '15px' }} onClick={(e) => e.stopPropagation()}>
-                  <div style={expandedItemListStyle}>
-                    {renderDetailItems(order)}
+                <div style={mobileCardBodyStyle}>
+                  <div style={{ fontWeight: '700', fontSize: isUltraSmall ? '14px' : '15px', color: '#1E293B', marginBottom: '8px', lineHeight: '1.4' }}>
+                    {getSimplifiedSummary(order)}
                   </div>
-                  
-                  <div style={statusInfoBoxStyle(order.status)}>
-                    {order.status === 'pending' && (
-                      <>
-                        <div style={statusInfoTitleStyle}>입금 안내</div>
-                        <div style={statusInfoContentStyle}>
-                          <strong>토스뱅크 1002-5211-4045</strong><br/>
-                          <span>예금주: 하형석 (모임 통장)</span>
-                        </div>
-                      </>
-                    )}
-                    {order.status === 'completed' && (
-                      <div style={statusInfoContentStyle}>결제가 정상 확인되었습니다. 감사합니다!</div>
-                    )}
-                    {order.status === 'cancelled' && (
-                      <div style={statusInfoContentStyle}><strong>사유:</strong> {order.cancel_reason || '관리자 문의'}</div>
-                    )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: isUltraSmall ? '11px' : '12px', color: '#94A3B8', whiteSpace: 'nowrap', flexShrink: 0 }}>{new Date(order.created_at).toLocaleDateString()}</span>
+                    <span style={{ fontWeight: '900', color: '#0A2540', fontSize: isUltraSmall ? '15px' : '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                      {order.total_amount.toLocaleString()}원
+                    </span>
                   </div>
-
-                  <div style={{ ...statusInfoBoxStyle('pending'), background: '#F0F9FF', border: '#E0F2FE', marginTop: '10px' }}>
-                    <div style={statusInfoTitleStyle}>📍 수령 행사 정보</div>
-                    <div style={statusInfoContentStyle}>{order.pickup_event || '미지정 (현장 수령)'}</div>
-                  </div>
-
-                  {order.memo && (
-                    <div style={expandedMemoStyle}>
-                      <strong>📝 메모:</strong> {order.memo}
-                    </div>
-                  )}
                 </div>
-              )}
-              <div style={{ textAlign: 'center', marginTop: '10px', color: '#CBD5E1', fontSize: '12px' }}>
-                {expandedOrderId === order.id ? '▲ 접기' : '▼ 상세 내역 보기'}
+                
+                {expandedOrderId === order.id && (
+                  <div style={{ marginTop: '15px', borderTop: '1px solid #F1F5F9', paddingTop: '15px' }} onClick={(e) => e.stopPropagation()}>
+                    <div style={expandedItemListStyle}>
+                      {renderDetailItems(order)}
+                    </div>
+                    
+                    <div style={statusInfoBoxStyle(order.status)}>
+                      {order.status === 'pending' && (
+                        <>
+                          <div style={statusInfoTitleStyle}>입금 안내</div>
+                          <div style={statusInfoContentStyle}>
+                            <strong>토스뱅크 1002-5211-4045</strong><br/>
+                            <span>예금주: 하형석 (모임 통장)</span>
+                          </div>
+                        </>
+                      )}
+                      {order.status === 'completed' && (
+                        <div style={statusInfoContentStyle}>결제가 정상 확인되었습니다. 감사합니다!</div>
+                      )}
+                      {order.status === 'cancelled' && (
+                        <div style={statusInfoContentStyle}><strong>사유:</strong> {order.cancel_reason || '관리자 문의'}</div>
+                      )}
+                    </div>
+
+                    {isDelivery && deliveryDetails ? (
+                      <div style={{ ...statusInfoBoxStyle('pending'), background: '#EFF6FF', border: '1px solid #BFDBFE', marginTop: '10px' }}>
+                        <div style={{ ...statusInfoTitleStyle, color: '#1E40AF' }}>🚚 배송지 정보</div>
+                        <div style={{ ...statusInfoContentStyle, color: '#1E293B', fontSize: '13px' }}>
+                          <div><strong>받는 분:</strong> {deliveryDetails.recipientName} ({deliveryDetails.recipientPhone})</div>
+                          <div style={{ marginTop: '4px' }}>
+                            <strong>주소:</strong> {deliveryDetails.postalCode ? `[${deliveryDetails.postalCode}] ` : ''}{deliveryDetails.address} {deliveryDetails.addressDetail}
+                          </div>
+                          {deliveryDetails.deliveryMemo && (
+                            <div style={{ marginTop: '4px', color: '#64748B' }}><strong>요청사항:</strong> {deliveryDetails.deliveryMemo}</div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ ...statusInfoBoxStyle('pending'), background: '#F0F9FF', border: '#E0F2FE', marginTop: '10px' }}>
+                        <div style={statusInfoTitleStyle}>📍 수령 행사 정보</div>
+                        <div style={statusInfoContentStyle}>{order.pickup_event || '미지정 (현장 수령)'}</div>
+                      </div>
+                    )}
+
+                    {order.memo && !order.memo.includes('[📦 통판 배송 정보]') && (
+                      <div style={expandedMemoStyle}>
+                        <strong>📝 메모:</strong> {order.memo}
+                      </div>
+                    )}
+                    {user && order.status === 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOrder(order)}
+                        style={deleteOrderButtonStyle}
+                      >
+                        취소된 주문 내역 삭제
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div style={{ textAlign: 'center', marginTop: '10px', color: '#CBD5E1', fontSize: '12px' }}>
+                  {expandedOrderId === order.id ? '▲ 접기' : '▼ 상세 내역 보기'}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           {renderPagination()}
         </div>
       );
@@ -256,6 +377,7 @@ function Inquiry({ user, showAlert }) {
           <table style={tableStyle}>
             <thead>
               <tr style={tableHeaderStyle}>
+                <th style={{ ...thStyle, width: '90px' }}>구분</th>
                 <th style={{ ...thStyle, width: '160px' }}>주문번호</th>
                 <th style={thStyle}>상품 정보</th>
                 <th style={{ ...thStyle, width: '100px' }}>상태</th>
@@ -263,102 +385,145 @@ function Inquiry({ user, showAlert }) {
               </tr>
             </thead>
             <tbody>
-              {paginatedOrders.map(order => (
-                <React.Fragment key={order.id}>
-                  <tr 
-                    style={{ 
-                      ...tableRowStyle, 
-                      cursor: 'pointer', 
-                      backgroundColor: expandedOrderId === order.id ? '#F8FAFC' : 'transparent',
-                      WebkitTapHighlightColor: 'transparent'
-                    }} 
-                    onClick={() => toggleOrder(order.id)}
-                  >
-                    <td style={{ ...orderIdStyle, textAlign: 'center', fontSize: '12px' }}>{order.order_no}</td>
-                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '600', fontSize: '14px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
-                        {getSimplifiedSummary(order)}
-                        <span style={{ fontSize: '10px', color: '#94A3B8' }}>{expandedOrderId === order.id ? '▲' : '▼'}</span>
-                      </div>
-                    </td>
-                    <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <span style={statusBadgeStyle(order.status)}>
-                        {order.status === 'pending' ? '확인중' : order.status === 'completed' ? '완료' : '취소'}
-                      </span>
-                    </td>
-                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '800', color: '#0A2540', fontSize: '14px' }}>
-                      {order.total_amount.toLocaleString()}원
-                    </td>
-                  </tr>
-                  {expandedOrderId === order.id && (
-                    <tr>
-                      <td colSpan="4" style={{ padding: '0 10px 20px 10px', borderBottom: '1px solid #F1F5F9', backgroundColor: '#F8FAFC' }}>
-                        <div style={expandedContainerStyle}>
-                          <div style={expandedHeaderStyle}>
-                            <h5 style={expandedTitleStyle}>상세 주문 정보</h5>
-                            <span style={{ fontSize: '12px', color: '#94A3B8' }}>주문일: {new Date(order.created_at).toLocaleDateString()}</span>
-                          </div>
+              {paginatedOrders.map(order => {
+                const isDelivery = isDeliveryOrder(order);
+                const deliveryDetails = isDelivery ? getDeliveryDetails(order) : null;
 
-                          <div style={expandedItemListStyle}>
-                            {renderDetailItems(order)}
-                          </div>
-
-                          <div style={totalSummaryStyle}>
-                            <div style={totalRowStyle}>
-                              <span>총 주문 금액</span>
-                              <span style={totalPriceStyle}>{order.total_amount.toLocaleString()}원</span>
-                            </div>
-                          </div>
-                          
-                          <div style={statusInfoBoxStyle(order.status)}>
-                            {order.status === 'pending' && (
-                              <>
-                                <div style={statusInfoTitleStyle}>입금 안내</div>
-                                <div style={statusInfoContentStyle}>
-                                  <strong>토스뱅크 1002-5211-4045</strong><br/>
-                                  <span>예금주: 하형석 (모임 통장)</span><br/>
-                                  <span style={{ fontSize: '12px', color: '#92400E', marginTop: '5px', display: 'block' }}>
-                                    * 주문자명 또는 입금자명으로 정확히 입금해주세요.
-                                  </span>
-                                </div>
-                              </>
-                            )}
-                            {order.status === 'completed' && (
-                              <>
-                                <div style={statusInfoTitleStyle}>결제 완료</div>
-                                <div style={statusInfoContentStyle}>
-                                  결제가 정상적으로 확인되었습니다.<br/>
-                                  멋진 상품으로 곧 찾아뵙겠습니다! 감사합니다.
-                                </div>
-                              </>
-                            )}
-                            {order.status === 'cancelled' && (
-                              <>
-                                <div style={statusInfoTitleStyle}>주문 취소 안내</div>
-                                <div style={statusInfoContentStyle}>
-                                  본 주문은 취소되었습니다.<br/>
-                                  <strong>사유:</strong> {order.cancel_reason || '관리자 문의 요망'}
-                                </div>
-                              </>
-                            )}
-                          </div>
-
-                          <div style={{ ...statusInfoBoxStyle('pending'), background: '#F0F9FF', border: '#E0F2FE', marginTop: '15px' }}>
-                            <div style={statusInfoTitleStyle}>📍 수령 행사 정보</div>
-                            <div style={statusInfoContentStyle}>{order.pickup_event || '미지정 (현장 수령)'}</div>
-                          </div>
-
-                          {order.memo && (
-                            <div style={expandedMemoStyle}>
-                              <strong>메모:</strong> {order.memo}
-                            </div>
-                          )}
+                return (
+                  <React.Fragment key={order.id}>
+                    <tr 
+                      style={{ 
+                        ...tableRowStyle, 
+                        cursor: 'pointer', 
+                        backgroundColor: expandedOrderId === order.id ? '#F8FAFC' : 'transparent',
+                        WebkitTapHighlightColor: 'transparent'
+                      }} 
+                      onClick={() => toggleOrder(order.id)}
+                    >
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <span style={{
+                          display: 'inline-block',
+                          padding: '3px 8px',
+                          borderRadius: '4px',
+                          fontSize: '11px',
+                          fontWeight: '800',
+                          background: isDelivery ? '#EFF6FF' : '#F3E8FF',
+                          color: isDelivery ? '#1D4ED8' : '#7E22CE',
+                          border: `1px solid ${isDelivery ? '#BFDBFE' : '#E9D5FF'}`
+                        }}>
+                          {isDelivery ? '📦 통판' : '🎪 현장'}
+                        </span>
+                      </td>
+                      <td style={{ ...orderIdStyle, textAlign: 'center', fontSize: '12px' }}>{order.order_no}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '600', fontSize: '14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
+                          {getSimplifiedSummary(order)}
+                          <span style={{ fontSize: '10px', color: '#94A3B8' }}>{expandedOrderId === order.id ? '▲' : '▼'}</span>
                         </div>
                       </td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <span style={statusBadgeStyle(order.status)}>
+                          {order.status === 'pending' ? '확인중' : order.status === 'completed' ? '완료' : '취소'}
+                        </span>
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontWeight: '800', color: '#0A2540', fontSize: '14px' }}>
+                        {order.total_amount.toLocaleString()}원
+                      </td>
                     </tr>
-                  )}
-                </React.Fragment>
-              ))}
+                    {expandedOrderId === order.id && (
+                      <tr>
+                        <td colSpan="5" style={{ padding: '0 10px 20px 10px', borderBottom: '1px solid #F1F5F9', backgroundColor: '#F8FAFC' }}>
+                          <div style={expandedContainerStyle}>
+                            <div style={expandedHeaderStyle}>
+                              <h5 style={expandedTitleStyle}>상세 주문 정보</h5>
+                              <span style={{ fontSize: '12px', color: '#94A3B8' }}>주문일: {new Date(order.created_at).toLocaleDateString()}</span>
+                            </div>
+
+                            <div style={expandedItemListStyle}>
+                              {renderDetailItems(order)}
+                            </div>
+
+                            <div style={totalSummaryStyle}>
+                              <div style={totalRowStyle}>
+                                <span>총 주문 금액</span>
+                                <span style={totalPriceStyle}>{order.total_amount.toLocaleString()}원</span>
+                              </div>
+                            </div>
+                            
+                            <div style={statusInfoBoxStyle(order.status)}>
+                              {order.status === 'pending' && (
+                                <>
+                                  <div style={statusInfoTitleStyle}>입금 안내</div>
+                                  <div style={statusInfoContentStyle}>
+                                    <strong>토스뱅크 1002-5211-4045</strong><br/>
+                                    <span>예금주: 하형석 (모임 통장)</span><br/>
+                                    <span style={{ fontSize: '12px', color: '#92400E', marginTop: '5px', display: 'block' }}>
+                                      * 주문자명 또는 입금자명으로 정확히 입금해주세요.
+                                    </span>
+                                  </div>
+                                </>
+                              )}
+                              {order.status === 'completed' && (
+                                <>
+                                  <div style={statusInfoTitleStyle}>결제 완료</div>
+                                  <div style={statusInfoContentStyle}>
+                                    결제가 정상적으로 확인되었습니다.<br/>
+                                    멋진 상품으로 곧 찾아뵙겠습니다! 감사합니다.
+                                  </div>
+                                </>
+                              )}
+                              {order.status === 'cancelled' && (
+                                <>
+                                  <div style={statusInfoTitleStyle}>주문 취소 안내</div>
+                                  <div style={statusInfoContentStyle}>
+                                    본 주문은 취소되었습니다.<br/>
+                                    <strong>사유:</strong> {order.cancel_reason || '관리자 문의 요망'}
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            {isDelivery && deliveryDetails ? (
+                              <div style={{ ...statusInfoBoxStyle('pending'), background: '#EFF6FF', border: '1px solid #BFDBFE', marginTop: '15px' }}>
+                                <div style={{ ...statusInfoTitleStyle, color: '#1E40AF' }}>🚚 배송지 정보</div>
+                                <div style={{ ...statusInfoContentStyle, color: '#1E293B', fontSize: '13px' }}>
+                                  <div><strong>받는 분:</strong> {deliveryDetails.recipientName} ({deliveryDetails.recipientPhone})</div>
+                                  <div style={{ marginTop: '4px' }}>
+                                    <strong>주소:</strong> {deliveryDetails.postalCode ? `[${deliveryDetails.postalCode}] ` : ''}{deliveryDetails.address} {deliveryDetails.addressDetail}
+                                  </div>
+                                  {deliveryDetails.deliveryMemo && (
+                                    <div style={{ marginTop: '4px', color: '#64748B' }}><strong>요청사항:</strong> {deliveryDetails.deliveryMemo}</div>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <div style={{ ...statusInfoBoxStyle('pending'), background: '#F0F9FF', border: '#E0F2FE', marginTop: '15px' }}>
+                                <div style={statusInfoTitleStyle}>📍 수령 행사 정보</div>
+                                <div style={statusInfoContentStyle}>{order.pickup_event || '미지정 (현장 수령)'}</div>
+                              </div>
+                            )}
+
+                            {order.memo && !order.memo.includes('[📦 통판 배송 정보]') && (
+                              <div style={expandedMemoStyle}>
+                                <strong>메모:</strong> {order.memo}
+                              </div>
+                            )}
+                            {user && order.status === 'cancelled' && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteOrder(order)}
+                                style={deleteOrderButtonStyle}
+                              >
+                                취소된 주문 내역 삭제
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -422,7 +587,7 @@ function Inquiry({ user, showAlert }) {
                 <input 
                   type="text" 
                   value={guestInfo.phone} 
-                  onChange={(e) => setGuestInfo({...guestInfo, phone: e.target.value})} 
+                  onChange={(e) => setGuestInfo({...guestInfo, phone: formatPhoneNumber(e.target.value)})} 
                   placeholder="010-0000-0000"
                   required
                   style={inputStyle}
@@ -763,6 +928,19 @@ const expandedMemoStyle = {
   color: '#64748B',
   lineHeight: '1.5',
   border: '1px solid #F1F5F9',
+};
+
+const deleteOrderButtonStyle = {
+  display: 'block',
+  margin: '16px 0 0 auto',
+  padding: '9px 14px',
+  border: '1px solid #FECACA',
+  borderRadius: '8px',
+  background: '#FEF2F2',
+  color: '#B91C1C',
+  fontSize: '13px',
+  fontWeight: '700',
+  cursor: 'pointer'
 };
 
 const mobileOrderCardStyle = (isExpanded, isUltraSmall) => ({

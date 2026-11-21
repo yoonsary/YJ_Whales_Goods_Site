@@ -1,34 +1,32 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-
-const R2_ACCOUNT_ID = import.meta.env.VITE_R2_ACCOUNT_ID;
-const R2_ACCESS_KEY_ID = import.meta.env.VITE_R2_ACCESS_KEY_ID;
-const R2_SECRET_ACCESS_KEY = import.meta.env.VITE_R2_SECRET_ACCESS_KEY;
-const R2_BUCKET = import.meta.env.VITE_R2_BUCKET || 'goods-images';
-export const R2_PUBLIC_URL = import.meta.env.VITE_R2_PUBLIC_URL || 'https://pub-fb33395167d941088aa2a6aecbdf3d2a.r2.dev';
-
-export const s3Client = new S3Client({
-  region: 'auto',
-  endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: {
-    accessKeyId: R2_ACCESS_KEY_ID,
-    secretAccessKey: R2_SECRET_ACCESS_KEY,
-  },
-});
+const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export async function uploadToR2(file) {
-  const fileExt = file.name.split('.').pop();
-  const fileName = `prod_${Date.now()}.${fileExt}`;
-  
-  const arrayBuffer = await file.arrayBuffer();
-  const uint8Array = new Uint8Array(arrayBuffer);
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    throw new Error('JPG, PNG, WebP 이미지 파일만 업로드할 수 있습니다.');
+  }
+  if (file.size > MAX_IMAGE_SIZE) {
+    throw new Error('이미지는 20MB 이하로 업로드해 주세요.');
+  }
 
-  const command = new PutObjectCommand({
-    Bucket: R2_BUCKET,
-    Key: fileName,
-    Body: uint8Array,
-    ContentType: file.type || 'image/png',
+  const signResponse = await fetch('/api/upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentType: file.type })
   });
+  const signedUpload = await signResponse.json().catch(() => ({}));
+  if (!signResponse.ok) {
+    throw new Error(signedUpload.error || '업로드 주소를 발급하지 못했습니다.');
+  }
 
-  await s3Client.send(command);
-  return `${R2_PUBLIC_URL}/${fileName}`;
+  const uploadResponse = await fetch(signedUpload.uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': signedUpload.contentType },
+    body: file
+  });
+  if (!uploadResponse.ok) {
+    throw new Error(`이미지 저장에 실패했습니다. (HTTP ${uploadResponse.status})`);
+  }
+
+  return signedUpload.url;
 }
