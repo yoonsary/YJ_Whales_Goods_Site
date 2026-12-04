@@ -179,6 +179,7 @@ function App() {
   };
 
   const addToCart = (product, delta = 1) => {
+    const maxPerProduct = Math.min(3, product.inventory ?? 3);
     // 재고 체크
     const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
     
@@ -192,6 +193,11 @@ function App() {
     if (existingIndex > -1) {
       const newCart = [...cart];
       const newQuantity = newCart[existingIndex].quantity + delta;
+
+      if (delta > 0 && newQuantity > maxPerProduct) {
+        showToast(`상품별 최대 ${maxPerProduct}개까지 구매할 수 있습니다.`, 'error');
+        return;
+      }
       
       // 재고 수량보다 많이 담지 못하게 체크
       if (delta > 0 && product.inventory !== undefined && newQuantity > product.inventory) {
@@ -208,6 +214,10 @@ function App() {
       setCart(newCart);
     } else {
       if (delta > 0) {
+        if (delta > maxPerProduct) {
+          showToast(`상품별 최대 ${maxPerProduct}개까지 구매할 수 있습니다.`, 'error');
+          return;
+        }
         // 처음 담을 때도 재고 체크
         if (product.inventory !== undefined && delta > product.inventory) {
           showToast(`최대 재고(${product.inventory}개)까지만 담을 수 있습니다.`, 'error');

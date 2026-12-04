@@ -28,7 +28,8 @@ function ProductDetail({ product, addToCart, setPage }) {
 
   const isMobile = windowWidth <= 768;
 
-  const increaseQuantity = () => setQuantity(prev => prev + 1);
+  const maxQuantity = Math.min(3, product.inventory ?? 3);
+  const increaseQuantity = () => setQuantity(prev => Math.min(prev + 1, maxQuantity));
   const decreaseQuantity = () => setQuantity(prev => (prev > 1 ? prev - 1 : 1));
 
   const totalPrice = product.price * quantity;
@@ -98,7 +99,7 @@ function ProductDetail({ product, addToCart, setPage }) {
             <div style={quantitySelectorStyle}>
               <button style={quantityBtnStyle} onClick={decreaseQuantity}>-</button>
               <span style={quantityValueStyle}>{quantity}</span>
-              <button style={quantityBtnStyle} onClick={increaseQuantity}>+</button>
+              <button style={quantityBtnStyle} onClick={increaseQuantity} disabled={quantity >= maxQuantity}>+</button>
             </div>
           </div>
 

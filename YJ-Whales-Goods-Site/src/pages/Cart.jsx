@@ -50,7 +50,7 @@ function Cart({ cart, setPage, addToCart, removeFromCart, showConfirm }) {
                   <div style={quantityControlStyle}>
                     <button style={{...qtyBtnStyle, width: isMobile ? '28px' : '30px', height: isMobile ? '28px' : '30px'}} onClick={() => handleUpdateQuantity(item.product, -1)} disabled={item.quantity <= 1}>-</button>
                     <span style={{...qtyValueStyle, width: isMobile ? '35px' : '40px'}}>{item.quantity}</span>
-                    <button style={{...qtyBtnStyle, width: isMobile ? '28px' : '30px', height: isMobile ? '28px' : '30px'}} onClick={() => handleUpdateQuantity(item.product, 1)}>+</button>
+                    <button style={{...qtyBtnStyle, width: isMobile ? '28px' : '30px', height: isMobile ? '28px' : '30px'}} onClick={() => handleUpdateQuantity(item.product, 1)} disabled={item.quantity >= Math.min(3, item.product.inventory ?? 3)}>+</button>
                   </div>
                   <div style={{...itemTotalStyle, width: isMobile ? 'auto' : '120px', fontSize: isMobile ? '16px' : '18px'}}>
                     {(item.product.price * item.quantity).toLocaleString()}원
