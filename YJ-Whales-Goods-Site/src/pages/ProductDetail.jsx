@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 
-function ProductDetail({ product, addToCart, setPage }) {
+function ProductDetail({ product, addToCart, setPage, showAlert }) {
   const [quantity, setQuantity] = useState(1);
   const [events, setEvents] = useState([]);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -35,12 +35,16 @@ function ProductDetail({ product, addToCart, setPage }) {
   const totalPrice = product.price * quantity;
 
   const handleAddToCart = () => {
+    if (isSoldOut) {
+      showAlert?.('품절된 상품은 주문할 수 없습니다.');
+      return;
+    }
     addToCart(product, quantity);
   };
 
   const handleBuyNow = () => {
     if (isSoldOut) {
-      addToCart(product, quantity);
+      showAlert?.('품절된 상품은 주문할 수 없습니다.');
       return;
     }
     addToCart(product, quantity);
@@ -116,12 +120,14 @@ function ProductDetail({ product, addToCart, setPage }) {
             <button 
               style={{...cartButtonStyle, padding: isMobile ? '15px' : '18px', fontSize: isMobile ? '15px' : '16px'}} 
               onClick={handleAddToCart}
+              disabled={isSoldOut}
             >
               장바구니 담기
             </button>
             <button 
               style={{...buyButtonStyle, padding: isMobile ? '15px' : '18px', fontSize: isMobile ? '15px' : '16px'}} 
               onClick={handleBuyNow}
+              disabled={isSoldOut}
             >
               {isSoldOut ? '품절된 상품입니다' : '바로 구매하기'}
             </button>

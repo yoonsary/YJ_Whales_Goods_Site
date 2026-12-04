@@ -13,7 +13,7 @@ const BANNERS = [
   }
 ];
 
-function Home({ setPage, products = [], addToCart }) {
+function Home({ setPage, products = [], addToCart, showAlert }) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [newGoodsIndex, setNewGoodsIndex] = useState(0);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -32,7 +32,7 @@ function Home({ setPage, products = [], addToCart }) {
     const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
     
     if (isSoldOut) {
-      addToCart(product, 1);
+      showAlert?.('품절된 상품은 주문할 수 없습니다.');
       return;
     }
     

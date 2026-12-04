@@ -29,7 +29,7 @@ function Store({ setPage, products, addToCart, showAlert }) {
     const isSoldOut = product.status === 'sold_out' || (product.inventory !== undefined && product.inventory <= 0);
     
     if (isSoldOut) {
-      addToCart(product, 1);
+      showAlert?.('품절된 상품은 주문할 수 없습니다.');
       return;
     }
     

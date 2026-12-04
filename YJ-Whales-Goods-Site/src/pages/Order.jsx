@@ -145,6 +145,31 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
       return;
     }
 
+    // Cart data may be stale (including localStorage); verify current inventory before inserting the order.
+    const productIds = cart.map(item => item.product.id);
+    const { data: latestProducts, error: stockError } = await supabase
+      .from('products')
+      .select('id, name, inventory, status')
+      .in('id', productIds);
+
+    if (stockError) {
+      console.error('Failed to verify product inventory:', stockError);
+      showAlert('상품 재고를 확인하지 못했습니다. 잠시 후 다시 주문해 주세요.');
+      return;
+    }
+
+    const latestById = new Map((latestProducts || []).map(product => [String(product.id), product]));
+    const unavailableItem = cart.find(item => {
+      const product = latestById.get(String(item.product.id));
+      return !product || product.status === 'sold_out' || product.inventory == null ||
+        product.inventory <= 0 || item.quantity > product.inventory;
+    });
+
+    if (unavailableItem) {
+      showAlert(`'${unavailableItem.product.name}' 상품은 품절되었거나 재고가 부족해 주문할 수 없습니다. 장바구니에서 상품을 삭제해 주세요.`);
+      return;
+    }
+
     // 주문 방식별 유효성 검사
     if (orderType === 'pickup') {
       if (!formData.pickupEvent) {
@@ -212,79 +237,10 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
     };
 
     try {
-      // 1차 시도: 통판 전용 컬럼 포함하여 insert
-      const { error } = await supabase
-        .from('orders')
-        .insert([orderData]);
-
-      if (error) {
-        // 데이터베이스에 신규 컬럼이 아직 없는 경우 (오류 코드 42703 또는 PGRST204)
-        if (error.code === '42703' || error.message?.includes('does not exist')) {
-          console.warn('DB에 통판 전용 컬럼이 없어 호환성 모드로 주문을 저장합니다.');
-          
-          let deliveryInfoText = '';
-          if (orderType === 'delivery') {
-            deliveryInfoText = `\n[📦 통판 배송 정보]\n- 받는사람: ${formData.recipientName}\n- 연락처: ${formData.recipientPhone}\n- 주소: [${formData.postalCode}] ${formData.address} ${formData.addressDetail}${formData.deliveryMemo ? `\n- 배송요청: ${formData.deliveryMemo}` : ''}`;
-          }
-
-          const fallbackMemo = (formData.memo ? `${formData.memo}\n` : '') + deliveryInfoText;
-
-          const fallbackOrderData = {
-            order_no: orderNo,
-            user_email: formData.email,
-            buyer_name: formData.buyerName,
-            phone: formData.phone,
-            depositor_name: finalDepositor,
-            items_summary: itemsSummary,
-            pickup_event: orderType === 'delivery' ? '통판 (택배 배송)' : formData.pickupEvent,
-            order_items: orderData.order_items,
-      total_amount: totalAmount,
-            memo: fallbackMemo.trim(),
-            status: 'pending',
-            is_member: !!user,
-            discord_id: user ? user.id : null,
-            discord_username: user ? (user.user_metadata?.full_name || user.user_metadata?.custom_claims?.global_name) : null
-          };
-
-          const { error: fallbackError } = await supabase
-            .from('orders')
-            .insert([fallbackOrderData]);
-
-          if (fallbackError) throw fallbackError;
-        } else {
-          throw error;
-        }
-      }
-
-      // 재고 차감 및 자동 품절 처리
-      for (const item of cart) {
-        try {
-          const { data: currentProduct, error: fetchError } = await supabase
-            .from('products')
-            .select('inventory, status')
-            .eq('id', item.product.id)
-            .single();
-          
-          if (fetchError) throw fetchError;
-
-          const currentInventory = currentProduct.inventory || 0;
-          const newInventory = Math.max(0, currentInventory - item.quantity);
-          
-          const updateData = { inventory: newInventory };
-          if (newInventory === 0 && currentProduct.status === 'on_sale') {
-            updateData.status = 'sold_out';
-          }
-
-          const { error: updateError } = await supabase
-            .from('products')
-            .update(updateData)
-            .eq('id', item.product.id);
-
-          if (updateError) throw updateError;
-        } catch (err) {
-          console.error(`상품(${item.product.name}) 재고 업데이트 실패:`, err);
-        }
-      }
+      const { error } = await supabase.rpc('create_order_with_stock', {
+        p_order: orderData
+      });
+      if (error) throw error;
 
       showAlert(
         ` ${orderType === 'delivery' ? '통판' : '현장수령'} 주문이 접수되었습니다!\n` +
@@ -295,7 +251,11 @@ function Order({ cart, clearCart, setPage, user, showAlert }) {
       setPage('inquiry');
     } catch (error) {
       console.error("Error submitting order:", error);
-      showAlert('주문 제출에 실패했습니다. 다시 시도해 주세요.', '오류');
+      if (error.code === 'P0001') {
+        showAlert('주문 중 품절되었거나 재고가 부족한 상품이 확인됐습니다. 장바구니를 확인해 주세요.', '재고 부족');
+      } else {
+        showAlert('주문 제출에 실패했습니다. 다시 시도해 주세요.', '오류');
+      }
     }
   };
 
