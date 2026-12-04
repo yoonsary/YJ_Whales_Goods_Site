@@ -3,9 +3,9 @@ import React, { useState, useEffect } from 'react';
 const BANNERS = [
   {
     id: 1,
-    title: "시즌 11 YJ Whales 패키지",
+    title: "시즌 12 YJ Whales 패키지",
     sub: "이터널리턴 상점에서 만나보세요",
-    img: "https://pub-fb33395167d941088aa2a6aecbdf3d2a.r2.dev/banner%20package.png",
+    img: "https://pub-fb33395167d941088aa2a6aecbdf3d2a.r2.dev/%EB%B0%B0%EB%84%881.png",
     link: "store",
     clickable: false,
     size: "contain", // 이미지 전체가 다 보이게 함
