@@ -7,7 +7,7 @@ import './App.css';
 const DEFAULT_IMG = 'https://placehold.co/800x800?text=No+Image';
 const ITEMS_PER_PAGE = 10;
 
-function App() {
+function AdminDashboard() {
   // 탭 상태 초기화 (localStorage에서 불러오기)
   const [activeTab, setActiveTab] = useState(() => {
     return localStorage.getItem('adminActiveTab') || 'products';
@@ -1668,6 +1668,89 @@ function App() {
   );
 }
 
+function App() {
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [staffAllowed, setStaffAllowed] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [signInError, setSignInError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkStaff = async (nextSession) => {
+      if (!nextSession) {
+        if (active) setStaffAllowed(false);
+        return;
+      }
+      const { data, error } = await supabase.rpc('is_staff');
+      if (active) setStaffAllowed(!error && data === true);
+    };
+
+    supabase.auth.getSession().then(async ({ data, error }) => {
+      if (!active) return;
+      if (error) setSignInError('로그인 상태를 확인하지 못했습니다.');
+      setSession(data.session);
+      await checkStaff(data.session);
+      if (active) setAuthLoading(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      // Avoid making an Auth request inside the auth state callback.
+      Promise.resolve().then(() => checkStaff(nextSession));
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSignIn = async (event) => {
+    event.preventDefault();
+    setSigningIn(true);
+    setSignInError('');
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) setSignInError('이메일 또는 비밀번호를 확인해 주세요.');
+    setSigningIn(false);
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
+    setStaffAllowed(false);
+  };
+
+  if (authLoading) return <main style={gatePageStyle}>로그인 상태를 확인하고 있습니다…</main>;
+  if (!session) {
+    return (
+      <main style={gatePageStyle}>
+        <form onSubmit={handleSignIn} style={gateCardStyle}>
+          <strong style={{ fontSize: '22px', color: '#0F172A' }}>YJ WHALES 관리자 로그인</strong>
+          <label style={gateLabelStyle}>이메일<input autoComplete="username" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} style={gateInputStyle} /></label>
+          <label style={gateLabelStyle}>비밀번호<input autoComplete="current-password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} style={gateInputStyle} /></label>
+          {signInError ? <span style={{ color: '#B42318', fontSize: '13px' }}>{signInError}</span> : null}
+          <button disabled={signingIn} type="submit" style={gateButtonStyle}>{signingIn ? '로그인 중…' : '로그인'}</button>
+        </form>
+      </main>
+    );
+  }
+  if (!staffAllowed) {
+    return (
+      <main style={gatePageStyle}>
+        <div style={gateCardStyle}>
+          <strong style={{ fontSize: '20px', color: '#0F172A' }}>직원 권한이 없습니다</strong>
+          <span style={{ color: '#64748B', lineHeight: 1.6 }}>로그인 계정이 staff_users에 등록되어 있는지 확인해 주세요.</span>
+          <button onClick={handleSignOut} style={gateButtonStyle}>로그아웃</button>
+        </div>
+      </main>
+    );
+  }
+  return <><button onClick={handleSignOut} style={gateSignOutStyle}>로그아웃</button><AdminDashboard /></>;
+}
+
 function Pagination({ currentPage, totalPages, onPageChange }) {
   if (totalPages <= 1) return null;
   return (
@@ -1763,5 +1846,11 @@ const qtyBtnStyle = { width: '24px', height: '24px', borderRadius: '6px', border
 const revenueCardStyle = { flex: 1, background: '#FFFFFF', padding: '25px', borderRadius: '15px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '10px' };
 const revCardLabelStyle = { fontSize: '15px', fontWeight: '700', color: '#64748B' };
 const revCardValueStyle = { fontSize: '28px', fontWeight: '900', color: '#0F172A' };
+const gatePageStyle = { minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px', boxSizing: 'border-box', background: '#F8FAFC', fontFamily: '"Pretendard", -apple-system, sans-serif' };
+const gateCardStyle = { width: 'min(100%, 380px)', display: 'flex', flexDirection: 'column', gap: '18px', padding: '30px', border: '1px solid #E2E8F0', borderRadius: '16px', background: '#FFFFFF', boxShadow: '0 8px 30px rgba(15, 23, 42, 0.06)' };
+const gateLabelStyle = { display: 'flex', flexDirection: 'column', gap: '8px', color: '#475569', fontSize: '13px', fontWeight: '700' };
+const gateInputStyle = { boxSizing: 'border-box', width: '100%', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '12px', fontSize: '15px' };
+const gateButtonStyle = { border: 0, borderRadius: '8px', padding: '13px', background: '#007BFF', color: '#FFFFFF', fontWeight: '800', fontSize: '14px', cursor: 'pointer' };
+const gateSignOutStyle = { position: 'fixed', top: '12px', right: '12px', zIndex: 1000, border: '1px solid #CBD5E1', borderRadius: '8px', padding: '9px 12px', background: '#FFFFFF', color: '#334155', fontWeight: '700', cursor: 'pointer' };
 
 export default App;

@@ -10,6 +10,7 @@ declare
   v_item jsonb;
   v_quantity integer;
   v_order_no text;
+  v_order public.orders%rowtype;
 begin
   if coalesce(jsonb_typeof(p_order->'order_items'), '') <> 'array' then
     raise exception '주문 상품이 없습니다.' using errcode = '22023';
@@ -40,21 +41,21 @@ begin
     end if;
   end loop;
 
+  v_order := jsonb_populate_record(null::public.orders, p_order);
+
   insert into public.orders (
     order_no, user_email, buyer_name, phone, depositor_name, items_summary,
     pickup_event, order_type, recipient_name, recipient_phone, postal_code,
     address, address_detail, delivery_memo, order_items, delivery_fee,
     total_amount, memo, status, is_member, discord_id, discord_username
   ) values (
-    p_order->>'order_no', p_order->>'user_email', p_order->>'buyer_name',
-    p_order->>'phone', p_order->>'depositor_name', p_order->>'items_summary',
-    p_order->>'pickup_event', p_order->>'order_type', p_order->>'recipient_name',
-    p_order->>'recipient_phone', p_order->>'postal_code', p_order->>'address',
-    p_order->>'address_detail', p_order->>'delivery_memo', p_order->'order_items',
-    coalesce((p_order->>'delivery_fee')::integer, 0),
-    (p_order->>'total_amount')::integer, p_order->>'memo', p_order->>'status',
-    coalesce((p_order->>'is_member')::boolean, false), p_order->>'discord_id',
-    p_order->>'discord_username'
+    v_order.order_no, v_order.user_email, v_order.buyer_name, v_order.phone,
+    v_order.depositor_name, v_order.items_summary, v_order.pickup_event,
+    v_order.order_type, v_order.recipient_name, v_order.recipient_phone,
+    v_order.postal_code, v_order.address, v_order.address_detail,
+    v_order.delivery_memo, v_order.order_items, v_order.delivery_fee,
+    v_order.total_amount, v_order.memo, v_order.status, v_order.is_member,
+    v_order.discord_id, v_order.discord_username
   ) returning order_no into v_order_no;
 
   return v_order_no;
