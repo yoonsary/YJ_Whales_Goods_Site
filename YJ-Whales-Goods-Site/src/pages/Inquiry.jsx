@@ -71,12 +71,10 @@ function Inquiry({ user, showAlert }) {
     setHasSearched(true);
     setCurrentPage(1);
     try {
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('buyer_name', guestInfo.name.trim())
-        .eq('phone', guestInfo.phone.trim())
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('lookup_guest_orders', {
+        p_name: guestInfo.name.trim(),
+        p_phone: guestInfo.phone.trim()
+      });
 
       if (error) throw error;
       setOrders(data || []);
@@ -335,6 +333,11 @@ function Inquiry({ user, showAlert }) {
                           {deliveryDetails.deliveryMemo && (
                             <div style={{ marginTop: '4px', color: '#64748B' }}><strong>요청사항:</strong> {deliveryDetails.deliveryMemo}</div>
                           )}
+                          <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #BFDBFE' }}>
+                            <strong>배송 진행:</strong> {order.shipping_status === 'shipped' ? '배송 시작' : order.shipping_status === 'delivered' ? '배송 완료' : '배송 준비 중'}
+                            {order.shipping_carrier && <div><strong>택배사:</strong> {order.shipping_carrier}</div>}
+                            {order.tracking_number && <div><strong>운송장 번호:</strong> {order.tracking_number} {order.tracking_url && <a href={order.tracking_url} target="_blank" rel="noreferrer">배송 조회</a>}</div>}
+                          </div>
                         </div>
                       </div>
                     ) : (
@@ -494,6 +497,11 @@ function Inquiry({ user, showAlert }) {
                                   {deliveryDetails.deliveryMemo && (
                                     <div style={{ marginTop: '4px', color: '#64748B' }}><strong>요청사항:</strong> {deliveryDetails.deliveryMemo}</div>
                                   )}
+                                  <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #BFDBFE' }}>
+                                    <strong>배송 진행:</strong> {order.shipping_status === 'shipped' ? '배송 시작' : order.shipping_status === 'delivered' ? '배송 완료' : '배송 준비 중'}
+                                    {order.shipping_carrier && <div><strong>택배사:</strong> {order.shipping_carrier}</div>}
+                                    {order.tracking_number && <div><strong>운송장 번호:</strong> {order.tracking_number} {order.tracking_url && <a href={order.tracking_url} target="_blank" rel="noreferrer">배송 조회</a>}</div>}
+                                  </div>
                                 </div>
                               </div>
                             ) : (

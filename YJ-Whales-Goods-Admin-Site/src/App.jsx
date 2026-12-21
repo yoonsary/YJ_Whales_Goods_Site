@@ -16,6 +16,7 @@ function AdminDashboard() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [shippingDrafts, setShippingDrafts] = useState({});
   const [events, setEvents] = useState([]);
   const [onsiteCart, setOnsiteCart] = useState([]); // 현장 판매 장바구니
   const [onsiteSales, setOnsiteSales] = useState([]); // 현장 판매 기록 (수익 확인용)
@@ -349,6 +350,25 @@ function AdminDashboard() {
       console.error("Error updating order:", error);
       showAlert('상태 변경에 실패했습니다.', '오류');
     }
+  };
+
+  const handleSaveShipping = async (order) => {
+    const draft = shippingDrafts[order.id] || {};
+    const payload = {
+      p_order_id: order.id,
+      p_shipping_status: draft.shipping_status ?? order.shipping_status ?? 'preparing',
+      p_shipping_carrier: draft.shipping_carrier ?? order.shipping_carrier ?? '',
+      p_tracking_number: draft.tracking_number ?? order.tracking_number ?? '',
+      p_tracking_url: draft.tracking_url ?? order.tracking_url ?? ''
+    };
+    const { error } = await supabase.rpc('update_order_shipping', payload);
+    if (error) {
+      console.error('Failed to update shipping:', error);
+      showAlert('배송 정보를 저장하지 못했습니다. DB 배송 스키마 적용 여부를 확인해 주세요.', '오류');
+      return;
+    }
+    await fetchOrders();
+    showAlert('배송 정보가 저장되었습니다.');
   };
 
   const handleStatusChangeClick = (orderId, newStatus) => {
@@ -1289,6 +1309,20 @@ function AdminDashboard() {
                                           </div>
                                         )}
                                       </div>
+                                    </div>
+                                  )}
+
+                                  {isDelivery && (
+                                    <div style={{ background: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '10px', padding: '15px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+                                      <label style={gateLabelStyle}>배송 상태
+                                        <select style={inputStyle} value={(shippingDrafts[order.id]?.shipping_status ?? order.shipping_status ?? 'preparing')} onChange={e => setShippingDrafts(prev => ({ ...prev, [order.id]: { ...prev[order.id], shipping_status: e.target.value } }))}>
+                                          <option value="preparing">배송 준비 중</option><option value="shipped">배송 시작</option><option value="delivered">배송 완료</option>
+                                        </select>
+                                      </label>
+                                      <label style={gateLabelStyle}>택배사<input style={inputStyle} value={shippingDrafts[order.id]?.shipping_carrier ?? order.shipping_carrier ?? ''} placeholder="예: CJ대한통운" onChange={e => setShippingDrafts(prev => ({ ...prev, [order.id]: { ...prev[order.id], shipping_carrier: e.target.value } }))} /></label>
+                                      <label style={gateLabelStyle}>운송장 번호<input style={inputStyle} value={shippingDrafts[order.id]?.tracking_number ?? order.tracking_number ?? ''} onChange={e => setShippingDrafts(prev => ({ ...prev, [order.id]: { ...prev[order.id], tracking_number: e.target.value } }))} /></label>
+                                      <label style={gateLabelStyle}>배송 조회 URL<input style={inputStyle} value={shippingDrafts[order.id]?.tracking_url ?? order.tracking_url ?? ''} placeholder="택배사 조회 링크" onChange={e => setShippingDrafts(prev => ({ ...prev, [order.id]: { ...prev[order.id], tracking_url: e.target.value } }))} /></label>
+                                      <button type="button" style={{ ...smallRegisterBtnStyle, alignSelf: 'end' }} onClick={() => handleSaveShipping(order)}>배송 정보 저장</button>
                                     </div>
                                   )}
 
